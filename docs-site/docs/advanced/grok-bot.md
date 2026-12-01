@@ -1,0 +1,65 @@
+---
+sidebar_position: 21
+title: Grok Bot (experimental)
+---
+
+# Grok Bot (experimental)
+
+Grok Bot loads Grok Build plugins. The Claude Code plugin is a different package, so it does not load there. Wire ships a separate package for Grok Bot. It is experimental. The Claude Code plugin remains the reference runtime for client delivery.
+
+## What Grok Bot loads
+
+A Grok Build plugin has a `.cursor-plugin/plugin.json` manifest, skills, agents, rules, command hooks and `mcp.json`.
+
+The Claude Code package differs on each of those:
+
+| Grok Bot expects | The Claude Code package ships |
+|---|---|
+| `.cursor-plugin/plugin.json` | `.claude-plugin/plugin.json` |
+| A small set of skills | One command file per Wire command |
+| Command hooks that read JSON on stdin | TypeScript function hooks in the Wire mod |
+| One markdown file per agent | `AGENT.md` directories |
+| `mcp.json` with working server addresses | `.mcp.json`, including a placeholder Fathom URL |
+
+The Grok CLI can read Claude plugins. That still leaves the function hooks and the command files, so the Claude package is the wrong artifact.
+
+## What the package contains
+
+The package is `wire/dist/grok-plugin/`, built by `wire/scripts/build-packages.sh` from `wire/packaging/grok-plugin/`.
+
+- One `/wire` skill. It reads the command catalogue and then the single specification it needs.
+- The dbt, LookML and Cube authoring skills.
+- The 13 lane agents as `agents/*.md`.
+- A plain-language rule, applied on every turn.
+- Command hooks for the three lane rules (no sub-agent, writes only under `Owns:`, no writes to `status.md` or `execution_log.md`) and the convention lint. The rules apply only when `WIRE_INVOKED_BY=lane`.
+- `mcp.json` for Atlassian, Context7, Coupler.io, Airbyte and Amplitude. Fathom stays out until an engagement has a real URL.
+
+## Install
+
+The package is published on its own, at [rittmananalytics/wire-grok-plugin](https://github.com/rittmananalytics/wire-grok-plugin). That repository is public. The Wire source repository is not required.
+
+```bash
+git clone https://github.com/rittmananalytics/wire-grok-plugin.git
+grok --plugin-dir wire-grok-plugin
+```
+
+Or copy the clone to `~/.grok/plugins/wire`. In Grok Bot, load that directory as a local plugin. The hooks run `python3`.
+
+Maintainers build the same tree at `wire/dist/grok-plugin/` and the release script pushes it to the public repository.
+
+## Run a command
+
+```text
+/wire status 02-data-foundation
+/wire dbt-generate 02-data-foundation
+```
+
+The skill reads `skills/wire/references/commands.json`, then the matching file under `specs/`, and follows it.
+
+## What is not in this package
+
+- The Wire mod: the status band, the release-context prompt section, and `/wire-approve`, `/wire-park` and `/wire-handoff`. The command specifications carry the same record keeping.
+- Usage telemetry.
+- The orchestrator, the release claim and the spend ledger. Those stay in the Wire CLI. Set `WIRE_INVOKED_BY=lane` and the lane variables, and the hooks enforce the three lane rules.
+
+`WIRE_ENFORCE=false` turns the lane rules off. `WIRE_LINT=false` turns the convention lint off.

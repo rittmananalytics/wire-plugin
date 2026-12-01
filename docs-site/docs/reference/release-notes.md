@@ -9,6 +9,14 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.11: Grok Bot plugin (experimental)
+
+**Released**: December 2026
+
+**Grok Bot.** Grok Bot loads Grok Build plugins, not the Claude Code plugin. Wire publishes that package on its own, at [rittmananalytics/wire-grok-plugin](https://github.com/rittmananalytics/wire-grok-plugin): one `/wire` skill over the command catalogue, the dbt, LookML and Cube authoring skills, the lane agents, a plain-language rule, and command hooks for the lane rules and the convention lint. The Wire source repository stays private. It is experimental. The Claude Code plugin remains the reference runtime. See [Grok Bot](../advanced/grok-bot.md).
+
+---
+
 ## v4.6.10: Airflow fixes from the first client review
 
 **Released**: December 2026

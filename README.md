@@ -1,8 +1,8 @@
 <img src="docs/images/wire_logo_transparent.png" alt="Wire Framework" width="220">
 
-# Wire Framework v4.6.10
+# Wire Framework v4.6.11
 
-Wire is a structured delivery system for data platform engagements, built on top of Claude Code and Gemini CLI. It encodes analytics engineering methodology as workflow specifications that the AI reads before generating anything so that output follows consistent patterns, traces back to requirements and can be validated automatically rather than having to be manually eyeballed.
+Wire is a structured delivery system for data platform engagements. Claude Code and Gemini CLI are the supported runtimes. Experimental packages also run in OpenAI Codex and Grok Bot. The Claude Code plugin remains the reference runtime. Wire encodes analytics engineering methodology as workflow specifications that the AI reads before generating anything so that output follows consistent patterns, traces back to requirements and can be validated automatically rather than having to be manually eyeballed.
 
 Instead of prompting an AI to write a dbt model and hoping it follows your conventions, you run `/wire:dbt-generate` and the AI receives a specification that tells it exactly which upstream design decisions to read, which naming patterns to apply, which tests to include, and how to update the project status tracker when it's done.
 
@@ -43,13 +43,13 @@ Wire does not replace consultants or developers. It gives them an AI that works 
 - **Jira and Linear integration** for issue tracking synced to the artifact lifecycle
 - **Confluence and Notion integration** for client-facing document review
 - **Fathom integration** for surfacing relevant meeting transcript context during reviews
-- Runs on **Claude Code** (Anthropic) and **Gemini CLI** (Google)
+- Runs on **Claude Code** (Anthropic) and **Gemini CLI** (Google). Experimental packages also run on **OpenAI Codex** and **Grok Bot**
 
 ---
 
 ## Claude Code, Gemini, Plugins, Skills, and MCP Servers
 
-Wire is distributed as a Claude Code plugin and a Gemini CLI extension. Installing the plugin embeds every Wire command inline — no framework files need to exist in your project repository.
+Wire is distributed as a Claude Code plugin and a Gemini CLI extension. Experimental packages are also built for OpenAI Codex and Grok Bot. Installing the Claude Code plugin embeds every Wire command inline, so no framework files need to exist in your project repository.
 
 **Plugins** provide the 261 `/wire:*` commands. Each command file contains its full workflow specification, so the AI receives complete instructions as context at invocation time.
 
@@ -120,7 +120,7 @@ A typical instrumentation flow chains `diff-intake` → `discover-event-surfaces
 
 ### Prerequisites
 
-- [Claude Code](https://claude.ai/code) (CLI or desktop app) **or** [Gemini CLI](https://github.com/google-gemini/gemini-cli)
+- [Claude Code](https://claude.ai/code) (CLI or desktop app) **or** [Gemini CLI](https://github.com/google-gemini/gemini-cli). OpenAI Codex and Grok Bot are experimental alternatives
 - Git
 
 ### Installing the Claude Code Plugin
@@ -140,6 +140,27 @@ gemini extensions install https://github.com/rittmananalytics/wire-extension
 ```
 
 Commands are available as `/wire *` with spaces rather than colons.
+
+### Codex and Grok Bot (experimental)
+
+Neither runtime loads the Claude Code plugin. Wire builds a separate package for each. Both are experimental.
+
+**Codex.** One `$wire` skill reads the command catalogue, then the specification for that command. From a built package:
+
+```bash
+python3 wire/dist/codex-plugin/scripts/codex_package.py install wire/dist/codex-plugin .
+```
+
+A command is `$wire status 02-data-foundation`.
+
+**Grok Bot.** One `/wire` skill, the dbt, LookML and Cube authoring skills, the lane agents, a plain-language rule, and command hooks for the lane rules. The package is its own public repository:
+
+```bash
+git clone https://github.com/rittmananalytics/wire-grok-plugin.git
+grok --plugin-dir wire-grok-plugin
+```
+
+A command is `/wire status 02-data-foundation`. The page is [docs-site/docs/advanced/grok-bot.md](docs-site/docs/advanced/grok-bot.md).
 
 ### Configuring MCP Servers
 

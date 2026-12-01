@@ -113,6 +113,17 @@ gemini extensions install https://github.com/rittmananalytics/wire-extension
 
 The Gemini CLI uses a different command syntax, however. Where Claude Code uses `/wire:requirements-generate my_project`, Gemini CLI uses `wire requirements generate my_project`, a space-separated form with no slash prefix. All 265 commands are available under both runtimes, and the workflow specs are shared between them and produce identical artifacts.
 
+## Installing for Grok Bot (experimental)
+
+Grok Bot loads Grok Build plugins, not the Claude Code plugin. The package is the public repository [rittmananalytics/wire-grok-plugin](https://github.com/rittmananalytics/wire-grok-plugin). Clone it and point Grok at the clone:
+
+```bash
+git clone https://github.com/rittmananalytics/wire-grok-plugin.git
+grok --plugin-dir wire-grok-plugin
+```
+
+A command is `/wire status <release-folder>`. The package is experimental. The Claude Code plugin remains the reference runtime. The [Grok Bot](../advanced/grok-bot.md) page lists what the package includes and what it leaves out.
+
 ## Configuring MCP servers
 
 Wire works without MCP servers from the moment you install it, and all generate, validate and review commands function with local context alone. Why configure them, then? MCP servers extend what Wire can do automatically, and the gains are material, as we will see for each of the three below.

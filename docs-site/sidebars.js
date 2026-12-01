@@ -134,6 +134,7 @@ const sidebars = {
             'advanced/dbt-charts',
             'advanced/agents-schema',
             'advanced/vscode-extension',
+            'advanced/grok-bot',
             'advanced/issue-tracking',
             'advanced/document-store',
             'advanced/extending',

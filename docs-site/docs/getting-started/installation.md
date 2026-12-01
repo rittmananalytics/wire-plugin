@@ -60,6 +60,17 @@ All commands are available immediately as `/dp *`, with no further setup require
 
 In either case, each command has its full workflow specification embedded inline, which is why no framework files need to exist in the repository.
 
+**Grok Bot (experimental):**
+
+Grok Bot does not load the Claude Code plugin. The package is a separate public repository, [rittmananalytics/wire-grok-plugin](https://github.com/rittmananalytics/wire-grok-plugin). Clone it and point Grok at the clone:
+
+```bash
+git clone https://github.com/rittmananalytics/wire-grok-plugin.git
+grok --plugin-dir wire-grok-plugin
+```
+
+It is experimental, and it is not a substitute for Claude Code or Gemini CLI on a client engagement yet. Limits are on the [Grok Bot](../advanced/grok-bot.md) page.
+
 ## Step 2: Verify
 
 Now that the plugin or extension is installed, how do you know that it is working? Open your AI coding agent in the repository root:

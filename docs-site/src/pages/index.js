@@ -129,7 +129,7 @@ const stats = [
     accent: '2',
     title: 'Works in Claude Code and Gemini CLI',
     body:
-      'The same commands run on both runtimes. Install the Wire plugin for Claude Code or the Wire extension for Gemini CLI — specs are shared between them.',
+      'The same commands run on both runtimes. Install the Wire plugin for Claude Code or the Wire extension for Gemini CLI. Specs are shared between them. An experimental package also runs in Grok Bot.',
   },
 ];
 
@@ -377,8 +377,8 @@ function Runtimes() {
           <h2>Works in Claude Code and Gemini CLI.</h2>
           <p>
             The same commands run on both runtimes. Install the Wire plugin for
-            Claude Code or the Wire extension for Gemini CLI — specs are shared
-            between them.
+            Claude Code or the Wire extension for Gemini CLI. Specs are shared
+            between them. An experimental package also runs in Grok Bot.
           </p>
         </div>
         <div className="run-logos">
