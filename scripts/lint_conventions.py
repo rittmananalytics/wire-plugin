@@ -40,11 +40,19 @@ and untracked files). --new-project treats every file as new. With neither,
 or where git cannot answer, those rules still run but report as warnings, so
 an existing project never fails on a rule it predates.
 
+Changed lines (wire#441): in a file that was changed (not added), a finding
+from a new_and_changed rule that names a line is an error only when that line
+changed on the branch. A finding on an untouched line reports as a warning
+marked "existing code", so touching a file does not make its older faults
+fail the run. Findings without a line, and every finding in an added file,
+keep their severity.
+
 Exit code: 1 if any error-severity finding fires, 0 otherwise. Warnings never
 fail the run.
 """
 import argparse
 import ast
+import fnmatch
 import json
 import os
 import re
@@ -686,12 +694,16 @@ class Scope:
       changed      worked out from git (--changed-from <ref>)
       unknown      no scope given, or git could not answer"""
 
-    def __init__(self, mode, base=None, changed=None, added=None, note=None):
+    def __init__(self, mode, base=None, changed=None, added=None, note=None, lines=None):
         self.mode = mode
         self.base = base
         self.changed = changed or set()
         self.added = added or set()
         self.note = note
+        # realpath -> set of line numbers changed on the branch, for files
+        # changed but not added (wire#441). A changed file missing here is
+        # treated as wholly changed.
+        self.lines = lines or {}
 
     def to_dict(self):
         d = {"mode": self.mode}
@@ -719,6 +731,7 @@ def git_scope(path, base_ref):
         root = _git(["rev-parse", "--show-toplevel"], start).strip()
         merge_base = _git(["merge-base", base_ref, "HEAD"], root).strip()
         diff = _git(["diff", "--name-status", "--no-renames", merge_base], root)
+        hunks = _git(["diff", "-U0", "--no-renames", "--no-color", "--no-ext-diff", merge_base], root)
         untracked = _git(["ls-files", "--others", "--exclude-standard"], root)
     except (OSError, subprocess.CalledProcessError) as e:
         detail = getattr(e, "stderr", "") or str(e)
@@ -739,7 +752,33 @@ def git_scope(path, base_ref):
             full = os.path.realpath(os.path.join(root, name))
             changed.add(full)
             added.add(full)
-    return Scope("changed", base=base_ref, changed=changed, added=added)
+    lines = {f: ls for f, ls in changed_lines(hunks, root).items() if f in changed and f not in added}
+    return Scope("changed", base=base_ref, changed=changed, added=added, lines=lines)
+
+
+_HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+
+
+def changed_lines(diff_text, root):
+    """Lines added or changed per file (new-side numbers) from `git diff -U0`.
+    A file with only deletions gets an empty set."""
+    out, current = {}, None
+    for line in diff_text.splitlines():
+        if line.startswith("+++ "):
+            name = line[4:]
+            if name == "/dev/null":
+                current = None
+                continue
+            if name.startswith("b/"):
+                name = name[2:]
+            current = os.path.realpath(os.path.join(root, name))
+            out.setdefault(current, set())
+            continue
+        m = _HUNK.match(line)
+        if m and current is not None:
+            start, count = int(m.group(1)), int(m.group(2) if m.group(2) is not None else 1)
+            out[current].update(range(start, start + count))
+    return out
 
 
 def _rules_by_id(conv):
@@ -769,8 +808,14 @@ def apply_scope(conv, findings, scope):
             kept.append(f)
             continue
         target = scope.added if applies_to == "new_files" else scope.changed
-        if os.path.realpath(f.file) in target:
-            kept.append(f)
+        real = os.path.realpath(f.file)
+        if real not in target:
+            continue
+        if applies_to == "new_and_changed" and f.line is not None and real in scope.lines \
+                and f.line not in scope.lines[real] and f.severity == "error":
+            f.severity = "warning"
+            f.message += " (existing code: this line did not change on the branch)"
+        kept.append(f)
     return kept
 
 
@@ -1120,7 +1165,9 @@ def af_safe_mode_words(rule, tree, text, filepath):
     parts = filepath.replace(os.sep, "/").split("/")
     if os.path.basename(filepath) == "__init__.py":
         return []
-    if not set(_as_list(rule.get("path_segments")) or ["dags"]) & set(parts):
+    # Entries may be glob patterns, e.g. 'dags_*' for top-level DAG folders (wire#441).
+    segments = _as_list(rule.get("path_segments")) or ["dags"]
+    if not any(fnmatch.fnmatchcase(part, seg) for part in parts[:-1] for seg in segments):
         return []
     lowered = text.lower()
     if "airflow" in lowered and "dag" in lowered:

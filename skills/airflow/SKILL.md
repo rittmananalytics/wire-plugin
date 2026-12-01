@@ -21,11 +21,13 @@ Write, deploy and check Airflow code in an estate a client already runs: Cloud C
 
 | File | Holds | Schema |
 |---|---|---|
-| `.wire/conventions/airflow.yml` | The client's extra rules and helper names, with `extends: wire` | `wire/schemas/convention-schema.md` |
-| `.wire/engagement/airflow_environments.yml` | Environments, buckets, branches, deploy allow and forbid lists, protected paths and DAGs | `wire/schemas/airflow-environments-schema.md` |
-| `.wire/engagement/review_profile.yml` | PR template, tracker, review mode | `wire/schemas/review-profile-schema.md` |
+| `.wire/conventions/airflow.yml` | The client's extra rules and helper names, with `extends: wire` | `<wire>/schemas/convention-schema.md` |
+| `.wire/engagement/airflow_environments.yml` | Environments, buckets, branches, deploy allow and forbid lists, protected paths and DAGs | `<wire>/schemas/airflow-environments-schema.md` |
+| `.wire/engagement/review_profile.yml` | PR template, tracker, review mode | `<wire>/schemas/review-profile-schema.md` |
 
-**Stop if `.wire/engagement/airflow_environments.yml` is missing** whenever a step needs an environment value (deploy, logs, caps). Say: "No Airflow environment file. Run `/wire:adopt` to propose one, or write it from `wire/schemas/airflow-environments-schema.md`." Never write a project, bucket, environment name or region from memory or from an example.
+**Stop if `.wire/engagement/airflow_environments.yml` is missing** whenever a step needs an environment value (deploy, logs, caps). Say: "No Airflow environment file. Run `/wire:adopt` to propose one, or write it from `<wire>/schemas/airflow-environments-schema.md`." Never write a project, bucket, environment name or region from memory or from an example.
+
+**Paths.** `<wire>` in this skill is the Wire framework root: the plugin's install folder after a plugin install (`${CLAUDE_PLUGIN_ROOT}` on Claude Code, the extension folder on Gemini CLI, the plugin folder on Codex), or `wire/` in the framework's own repo. Scripts are in `<wire>/scripts/`, rule files in `<wire>/conventions/`, schemas in `<wire>/schemas/`. A client repo has `.wire/` (its own settings) and no `wire/` folder.
 
 ## When This Skill Activates
 
@@ -49,6 +51,10 @@ python3 <wire>/scripts/lint_conventions.py --domain airflow \
 ```
 
 Without `--changed-from`, every finding in the folder is listed as a warning: that is the list of what to fix in an existing estate, not a reason to change files the task does not touch.
+
+With `--changed-from`, a finding in a changed file is an error only on a line the branch changed. A finding on an untouched line is a warning marked "existing code": mention it, do not fix it unless the task asks.
+
+Where DAGs sit in top-level folders such as `dags_<area>/` (the repo root maps onto `dags/` in the bucket), give `--path .` or one folder per run. AF-006 matches folder names exactly unless the client file replaces it with patterns, for example `path_segments: [dags, "dags_*"]`.
 
 3. Report the rules the client disabled (the lint prints them with their reasons). Do not apply a disabled rule.
 
@@ -82,12 +88,16 @@ Judgement calls that no script checks are in `references/general_practice.md`. R
 
 ## Safe dev deploy
 
-Deploy only through `/wire:utils-dev-deploy`, which runs `wire/scripts/airflow_deploy.py`. Never copy with your own `gcloud storage`, `gsutil` or `rsync` command.
+Deploy only through `/wire:utils-dev-deploy`, which runs `<wire>/scripts/airflow_deploy.py`. Never copy with your own `gcloud storage`, `gsutil` or `rsync` command.
 
 - One file at a time, repo-relative paths only.
 - Never sync a folder, never delete, never overwrite another person's file: the script refuses protected paths and DAGs from the environment file.
 - Only environments in `deploy.allowed` and not in `deploy.forbidden`. Refuse staging and production even if the user asks; say that the client's CI deploys there.
 - Only files git tracks. Commit first, so the deployed copy is the PR-head copy.
+- Only files under `repo_root`, inside `include` and outside `exclude`. `.git/`, `.github/`, `.wire/`, `.claude/` and `.codex/` are never deployed. An empty `repo_root` needs `include`.
+- A Python file that does not compile is refused. So is a file whose DAG id is built at run time when a protected DAG id could fit it.
+- Before copying, `run` asks Cloud Composer for the environment's DAG folder and refuses a bucket that does not match (`verify-bucket`). A self-managed Airflow passes `--skip-bucket-check`.
+- `gcloud` is found on `PATH`, including `gcloud.cmd` on Windows.
 
 ## Confirm sync and parse before a run
 

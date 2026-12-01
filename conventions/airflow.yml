@@ -43,7 +43,10 @@ structure:
     name: dag_file_safe_mode_words
     description: "A file in a DAGs folder that builds anything at module level must contain the words 'airflow' and 'dag'. In safe mode (the default) Airflow skips any file without both, with no error."
     check: safe_mode_words
-    path_segments: [dags]
+    # Folder names or glob patterns; a file is checked when a folder on its
+    # path matches one. "dags_*" covers DAGs kept in top-level dags_<area>/
+    # folders (wire#441).
+    path_segments: [dags, "dags_*"]
     severity: error
     applies_to: new_and_changed
 

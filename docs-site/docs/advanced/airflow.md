@@ -52,15 +52,19 @@ The lint parses Python with the standard library `ast` module, so a comment that
 Run it on a whole folder to list what to fix in an existing estate. Every finding then shows as a warning:
 
 ```bash
-python3 wire/scripts/lint_conventions.py --domain airflow \
+python3 <wire>/scripts/lint_conventions.py --domain airflow \
   --convention .wire/conventions/airflow.yml --path dags/
 ```
 
-Run it with `--changed-from <base branch>` on a pull request. The files the branch changed are then held to each rule's severity, and other files are left alone. A client adds its own rules, and switches Wire's off with a reason, in `.wire/conventions/airflow.yml`; see [Convention rules](./convention-rules.md).
+`<wire>` is the Wire framework root: the plugin's install folder after a plugin install (`${CLAUDE_PLUGIN_ROOT}` on Claude Code), or `wire/` in the framework's own repo. A client repo has `.wire/` for its own settings and no `wire/` folder. Where DAGs sit in top-level `dags_<area>/` folders, pass `--path .`.
+
+Run it with `--changed-from <base branch>` on a pull request. The lines the branch changed are then held to each rule's severity. A finding elsewhere in a changed file is a warning marked "existing code", so touching an old file does not fail the check on faults the change did not add. Files the branch did not change are left alone.
+
+AF-006 checks files in a folder named `dags`. For DAGs in `dags_<area>/` folders, replace the rule in the client file with folder patterns, for example `path_segments: [dags, "dags_*"]`. A client adds its own rules, and switches Wire's off with a reason, in `.wire/conventions/airflow.yml`; see [Convention rules](./convention-rules.md).
 
 ## The environment file
 
-`.wire/engagement/airflow_environments.yml` lists the client's environments and says where Wire may deploy. `/wire:adopt` proposes it from the repo's Cloud Build or CI files; the client's team checks and commits it. The full schema is in `wire/schemas/airflow-environments-schema.md`.
+`.wire/engagement/airflow_environments.yml` lists the client's environments and says where Wire may deploy. `/wire:adopt` proposes it from the repo's Cloud Build or CI files; the client's team checks and commits it. The full schema is in `<wire>/schemas/airflow-environments-schema.md`. Check every bucket by hand: a CI file can point at the wrong bucket, and adopt copies what it finds.
 
 ```yaml
 schema_version: 1
@@ -92,17 +96,30 @@ protected:
 
 If the file is missing, the skill and both commands stop and say so. They never guess an environment.
 
+Where the repo root maps onto `dags/` in the bucket (DAGs in top-level `dags_<area>/` folders), set `repo_root: ""` and list the DAG folders:
+
+```yaml
+    repo_root: ""
+    include: ["dags_*/**"]
+    exclude: ["dags_*/tests/"]
+```
+
+An empty `repo_root` without `include` is refused. `.git/`, `.github/`, `.wire/`, `.claude/` and `.codex/` are never deployed.
+
+DAG ids are read from the code without running it, including ids built from module-level constants and f-strings. An id built at run time, such as `f"stock_{region}"`, is read as the pattern `stock_*`, and the file is refused if a protected id fits it. An id taken wholly from config is refused whenever any DAG id is protected, unless the file sets `protected.unreadable_dag_ids: {allow: true, reason: ...}` and the team protects those DAGs by path. A protected path names a file, or a folder with or without the trailing `/`.
+
 ## Deploying to dev
 
 `/wire:utils-dev-deploy <release>` finds the files the branch changed, runs the deploy check, shows the copy commands and asks before copying. The check refuses a file when:
 
 - its path is absolute or contains `..`;
 - the target is not in `deploy.allowed`, or is in `deploy.forbidden` (forbidden wins);
-- it is outside the environment's `repo_root`;
-- it matches a protected path, or defines a protected DAG;
+- it is outside the environment's `repo_root` or `include` patterns, or matches `exclude`;
+- it matches a protected path, or defines a protected DAG or one whose id could be protected;
+- it is a Python file that does not compile;
 - git does not track it, or it does not exist.
 
-If any file is refused, nothing is copied. Each allowed file is copied on its own with `gcloud storage cp`. A deploy never syncs a folder and never deletes. After the copy, the skill checks each file synced and parsed before it suggests a run.
+If any file is refused, nothing is copied. Before copying, the script asks Cloud Composer for the environment's DAG folder and stops if it does not match the file's `bucket` and `dags_prefix`. For a self-managed Airflow, pass `--skip-bucket-check`. `gcloud` is found on `PATH`, including `gcloud.cmd` on Windows. Each allowed file is copied on its own with `gcloud storage cp`. A deploy never syncs a folder and never deletes. After the copy, the skill checks each file synced and parsed before it suggests a run.
 
 ## Tested in dev
 

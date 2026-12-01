@@ -9,6 +9,24 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.10: Airflow fixes from the first client review
+
+**Released**: December 2026
+
+**Repositories with DAGs in `dags_<area>/` folders.** Where the repository root maps onto the bucket's `dags/` folder, set `repo_root: ""` and list the DAG folders in a new `include` setting, for example `dags_*/**`. A new `exclude` setting lists folders never to deploy. An empty `repo_root` without `include` is refused, and `.git/`, `.github/`, `.wire/`, `.claude/` and `.codex/` are never deployed. AF-006 now checks files in `dags` and `dags_*` folders by default, and a client can give its own folder patterns.
+
+**The bucket is checked before every deploy.** A new `verify-bucket` step asks Cloud Composer for the environment's DAG folder and stops if it differs from the environment file. Every deploy runs it before copying; pass `--skip-bucket-check` for a self-managed Airflow. `/wire:adopt` now marks a dev bucket that another environment shares, or that no build file names, for the team to check.
+
+**Protected DAGs.** A protected folder matches with or without the trailing `/`. A file that does not compile is refused. DAG ids built from constants and f-strings are read; an id only known at run time is read as a pattern, such as `stock_*`, and the file is refused if a protected id fits it. An id taken wholly from config is refused while any DAG id is protected, unless the file sets `protected.unreadable_dag_ids` with a reason and the team protects those DAGs by path.
+
+**Existing code and Windows.** On a branch check, a fault on a line the branch did not change is a warning marked "existing code"; only faults on changed lines fail. The deploy script finds `gcloud.cmd` on Windows, and the plan prints the command as typed.
+
+**Paths.** The specs and the Airflow skill say what `<wire>` means, and the four schemas for files a client writes now ship in the Claude plugin, the Gemini extension and the Codex plugin. See [Airflow](../advanced/airflow.md).
+
+Thanks to Gauri for the review that found these issues.
+
+---
+
 ## v4.6.9: Wire checks in CI, and the Atlassian server at its v2 address
 
 **Released**: November 2026

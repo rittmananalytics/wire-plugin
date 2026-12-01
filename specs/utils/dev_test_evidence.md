@@ -32,10 +32,12 @@ The verdict per file and overall is `yes`, `partially` or `no`, with the reasons
 
 Airflow is the first tool. The verdict shape (per file: yes, partially or no, with evidence) is the same one dbt and LookML will use later.
 
+`<wire>` is the Wire framework root: the plugin's install folder after a plugin install (`${CLAUDE_PLUGIN_ROOT}` on Claude Code, the extension folder on Gemini CLI, the plugin folder on Codex), or `wire/` in the framework's own repo. A client repo has `.wire/` for its settings and no `wire/` folder.
+
 ## Inputs
 
-- `.wire/engagement/airflow_environments.yml` (schema in `wire/schemas/airflow-environments-schema.md`): the target's project, bucket, `dags_prefix` and `repo_root`. Stop if it is missing.
-- `.wire/engagement/review_profile.yml` (schema in `wire/schemas/review-profile-schema.md`): `tested_in_dev` (`off` means do not run; say so and stop).
+- `.wire/engagement/airflow_environments.yml` (schema in `<wire>/schemas/airflow-environments-schema.md`): the target's project, bucket, `dags_prefix` and `repo_root`. Stop if it is missing.
+- `.wire/engagement/review_profile.yml` (schema in `<wire>/schemas/review-profile-schema.md`): `tested_in_dev` (`off` means do not run; say so and stop).
 
 ## Workflow
 
@@ -68,7 +70,7 @@ Teams that can run the Airflow command line or call the Airflow REST API may rea
 
 ### Step 4: Verdict
 
-Write the inputs to `.wire/local/dev_test_evidence/<branch>/input.json` in the shape `wire/scripts/dev_test_evidence.py` documents and run:
+Write the inputs to `.wire/local/dev_test_evidence/<branch>/input.json` in the shape `<wire>/scripts/dev_test_evidence.py` documents and run:
 
 ```bash
 python3 <wire>/scripts/dev_test_evidence.py .wire/local/dev_test_evidence/<branch>/input.json --format markdown
