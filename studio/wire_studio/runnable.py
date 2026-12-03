@@ -96,6 +96,18 @@ def _outcome_met(recorded, required):
     return recorded == required
 
 
+def left_out(entry, action):
+    """Step 3 rule 7: status.md records `action` of this artifact, or the whole
+    artifact (the scalar `not_applicable`, or `generate: not_applicable`), as
+    not applicable. A dependency on it is met."""
+    if isinstance(entry, str):
+        return entry.strip().lower() == "not_applicable"
+    if not isinstance(entry, dict):
+        return False
+    return any(str(entry.get(a) or "").strip().lower() == "not_applicable"
+               for a in (action, "generate"))
+
+
 def has_progress(recorded):
     """Step 5 rule 4: a recorded generate, validate or review value other than
     not_started or not_applicable puts an optional artifact in scope."""
@@ -116,6 +128,12 @@ def resolve(framework, status, decisions_md="", requested=(), ticket_steps=()):
     artifacts, disabled_artifacts = flatten(spec, profile)
     rulings = parse_gate_rulings(decisions_md)
     art_status = status.get("artifacts", {}) or {}
+    # A one-word entry (`conceptual_model: not_applicable`) leaves out every
+    # step of the artifact (Step 3 rule 7).
+    art_status = {k: (v if isinstance(v, dict)
+                      else {s: "not_applicable" for s in ("generate", "validate", "review")}
+                      if str(v or "").strip().lower() == "not_applicable" else {})
+                  for k, v in art_status.items()}
     lanes_max = (status.get("budget") or {}).get("lanes_max", 4)
 
     states = {a["id"]: "not applicable" for a in disabled_artifacts}
@@ -126,6 +144,10 @@ def resolve(framework, status, decisions_md="", requested=(), ticket_steps=()):
         recorded = art_status.get(a["id"], {}) or {}
         if (a.get("optional_unrequested") and a["id"] not in in_scope
                 and not has_progress(recorded)):
+            states[a["id"]] = "not applicable"
+            continue
+        if left_out(recorded, "generate"):
+            # Step 3 rule 7: the release left the whole artifact out.
             states[a["id"]] = "not applicable"
             continue
         if not framework.known_command(a["command"]):
@@ -147,6 +169,8 @@ def resolve(framework, status, decisions_md="", requested=(), ticket_steps=()):
             dep_id, dep_action = dep["artifact"], dep["action"]
             if dep_id in disabled_by_profile:
                 continue
+            if left_out(art_status.get(dep_id), dep_action):
+                continue  # Step 3 rule 7: the release left the step out
             recorded = (art_status.get(dep_id, {}) or {}).get(dep_action)
             if _outcome_met(recorded, dep["outcome"]):
                 continue

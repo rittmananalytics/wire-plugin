@@ -9,6 +9,14 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.13: Steps left out of a release no longer hold the work behind them
+
+**Released**: December 2026
+
+**Steps left out of a release** (wire#437). A release type with no profiles, such as `full_platform`, leaves a step out by recording `not_applicable` for it in `status.md`. The runnable set treated a dependency on that step as unmet, so a data model ticket, and every ticket behind it, waited on a conceptual model the release had left out. A dependency on a step recorded as `not_applicable`, or on an artifact recorded wholly as `not_applicable`, is now met. This applies in `ticket_delivery.py runnable`, in Wire Studio and in the precondition gate, which now state the same rule (`runnable_set.md` Step 3 rule 7). A ticket that merges with a step recorded as `not_applicable` (`conceptual_model: not_applicable`) counts that step as done. An artifact left out entirely shows as not applicable rather than ready to generate.
+
+---
+
 ## v4.6.12: Release 12 follow-ups and Looker dashboards as JSON
 
 **Released**: December 2026

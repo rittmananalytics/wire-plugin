@@ -181,7 +181,9 @@ value.
 **Phases that are off, versus artifacts that are merely optional.** An
 optional artifact (`required: false`) that the active profile has not enabled
 is skippable and not an error — `/wire:status` reports it as not applicable
-rather than not started, and nothing downstream gates on it. A *disabled*
+rather than not started, and nothing downstream gates on it. The same holds for
+a step a person left out of the release by recording `not_applicable` in
+`status.md` (Step 1). A *disabled*
 phase is stronger: the profile has ruled it out, so the command refuses in
 step (d) above.
 
@@ -195,7 +197,13 @@ outcome}` entry in the (possibly Step-0-resolved) `preconditions`:
    - `outcome: complete` → recorded value must be `complete`
    - `outcome: PASS` → recorded value must be `pass` (case-insensitive)
    - `outcome: approved` → recorded value must be `approved`
-3. Record whether each precondition is **met** or **unmet**. For unmet ones,
+3. A precondition on a step the release left out is **met**: `status.md`
+   records `not_applicable` for that action, or the artifact itself is not
+   applicable (the single value `not_applicable`, or `generate:
+   not_applicable`). This is the rule in `specs/utils/runnable_set.md` Step 3
+   rule 7, and how a step is left out of a release type with no profiles,
+   such as `full_platform` (wire#437).
+4. Record whether each precondition is **met** or **unmet**. For unmet ones,
    capture the actual recorded value (or `not_started` if the key is absent)
    for the blocker message.
 

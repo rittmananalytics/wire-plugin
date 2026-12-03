@@ -144,6 +144,8 @@ MML_TYPE_TO_SLICE_KIND = {
 BUILD_STEPS = {"pipeline", "seed_data", "dbt", "semantic_layer", "dashboards"}
 
 DONE_RESULTS = {"complete", "pass", "approved"}
+# A step a person left out of the release (runnable_set.md Step 3 rule 7).
+NOT_APPLICABLE = "not_applicable"
 ACTIVE_STATES = {"open", "awaiting_review", "awaiting_owner"}
 ENDED_STATES = {"cancelled", "escalated"}
 
@@ -221,6 +223,20 @@ def load_records(release_dir):
 def load_status(release_dir):
     path = Path(release_dir) / "status.md"
     return _front_matter(path.read_text()) if path.exists() else {}
+
+
+def left_out(entry, action):
+    """Whether a `status.md` artifacts entry (or a ticket's progress for a
+    step) records `action` as not applicable, or the whole artifact as not
+    applicable: the entry is the scalar `not_applicable`, or its `generate` is
+    `not_applicable`, so no later action can be reached
+    (specs/utils/runnable_set.md Step 3 rule 7)."""
+    if isinstance(entry, str):
+        return entry.strip().lower() == NOT_APPLICABLE
+    if not isinstance(entry, dict):
+        return False
+    return any(str(entry.get(a) or "").strip().lower() == NOT_APPLICABLE
+               for a in (action, "generate"))
 
 
 def load_graph(status, graph_path=None):
@@ -543,17 +559,23 @@ def runnable(ticket_map, records, graph, release_artifacts=None, rulings=None):
         for key in c["tickets"]:
             for st in steps_of.get(key, ()):
                 if step_artifact(st) == dep:
-                    v = step_progress(records.get(key, {}).get("results"), st).get(action)
+                    prog = step_progress(records.get(key, {}).get("results"), st)
+                    v = NOT_APPLICABLE if left_out(prog, action) else prog.get(action)
                     if v:
                         values.add(v)
-        release_value = str((release_artifacts.get(dep) or {}).get(action) or "").lower()
+        release_entry = release_artifacts.get(dep)
+        release_value = str((release_entry if isinstance(release_entry, dict) else {}).get(action) or "").lower()
         if c["state"] != "complete":
             # Not merged or not done. Name the action only when a record
             # holds it at another value (changes requested, a failed validate).
-            other = sorted(values - {outcome})
+            other = sorted(values - {outcome, NOT_APPLICABLE})
             return False, other[0] if other else None
         if outcome in values or release_value == outcome:
             return True, outcome
+        # A step every covering ticket, or the release status, records as not
+        # applicable was left out: the dependency on it is met (Step 3 rule 7).
+        if values == {NOT_APPLICABLE} or left_out(release_entry, action):
+            return True, NOT_APPLICABLE
         if len(values) == 1:
             return False, next(iter(values))
         return False, release_value or "not_started"
@@ -595,7 +617,12 @@ def runnable(ticket_map, records, graph, release_artifacts=None, rulings=None):
             return True, set(), None
         action = entry.get("action", "generate")
         outcome = str(entry.get("outcome", "complete")).lower()
-        actual = str((release_artifacts.get(dep) or {}).get(action, "not_started")).lower()
+        release_entry = release_artifacts.get(dep)
+        if left_out(release_entry, action):
+            # The release left the step out (Step 3 rule 7).
+            return True, set(), None
+        recorded = release_entry if isinstance(release_entry, dict) else {}
+        actual = str(recorded.get(action) or "not_started").lower()
         return actual == outcome, set(), f"release {dep}.{action} required {outcome}, was {actual}"
 
     def linked_done(k):
@@ -1069,6 +1096,9 @@ def step_progress(results, step):
     if isinstance(value, dict):
         return {a: str(value[a]).lower() for a in ACTIONS if value.get(a) not in (None, "")}
     v = str(value).lower()
+    if v == NOT_APPLICABLE:
+        # `conceptual_model: not_applicable`: the ticket left the step out.
+        return {a: NOT_APPLICABLE for a in ACTIONS}
     action = SHORT_RESULT_ACTION.get(v)
     if not action:
         return {}
@@ -1086,7 +1116,7 @@ def result_done(results, step):
     action it holds is done. `dbt: pass` and `dbt: {generate: complete,
     validate: pass}` are done; `{generate: complete, validate: fail}` is not."""
     prog = step_progress(results, step)
-    return bool(prog) and all(v in DONE_RESULTS for v in prog.values())
+    return bool(prog) and all(v in DONE_RESULTS or v == NOT_APPLICABLE for v in prog.values())
 
 
 def _command_step_action(command, steps):

@@ -95,6 +95,10 @@ already assume (`action: generate`).
   `review` command has no review step.
 - An artifact whose `status.md` entry records `not_applicable` for a step skips
   that step.
+- An artifact whose `status.md` entry is the single value `not_applicable`
+  (`conceptual_model: not_applicable`), or whose `generate` is
+  `not_applicable`, was left out of the release: it is **`not applicable`**,
+  not runnable. The single value means every step is `not_applicable`.
 
 An artifact whose every present step is done is **`complete`**. Stop there for
 that artifact.
@@ -146,6 +150,17 @@ Rules, applied in order:
    the decision to skip it would never be recorded. That is the outcome the
    advisory enforcement level exists to prevent. `precondition_gate.md` Step 2b
    asks the same question of a consultant typing the command by hand.
+7. **A dependency on a step the release left out is met.** When the
+   dependency artifact's `status.md` entry records `not_applicable` for the
+   action the entry names, or the artifact itself is not applicable (Step 2:
+   the single value `not_applicable`, or `generate: not_applicable`), the
+   entry is met. This is how a step is left out of a release type with no
+   profiles, such as `full_platform`: a person decides to leave it out, and
+   `not_applicable` is recorded on each of its actions in `status.md`, with
+   the decision in `decisions.md`. Unlike an optional artifact nobody enabled
+   (rule 6), the record holds the decision, so an advisory gate on the step
+   does not park. `precondition_gate.md` Step 1 applies the same rule
+   (wire#437).
 
 ### Step 4: Pick the runnable action
 

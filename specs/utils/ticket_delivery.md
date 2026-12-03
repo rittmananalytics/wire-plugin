@@ -311,6 +311,13 @@ entry of that step in the release type's graph (profile applied):
 5. Advisory entries park for a ruling once per release, as in the runnable
    set. A ruling covers every slice. A blocking entry is never met by a ruling.
 6. A dependency on an artifact in a profile-disabled phase is met.
+7. A dependency on a step the release left out is met
+   (`specs/utils/runnable_set.md` Step 3 rule 7): the release-level entry in
+   `status.md` records the action, or the whole artifact, as
+   `not_applicable`; or every ticket covering the cell has merged with the
+   step recorded as `not_applicable` (short form `conceptual_model:
+   not_applicable`, or the full form). A ticket record that holds
+   `not_applicable` for an action counts that action as done.
 
 Each ticket gets one state: `done`, `in_progress`, `blocked` (with the
 blocker), `waiting` (with the tickets and steps it waits on), `parked` (needs
