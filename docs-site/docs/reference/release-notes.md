@@ -21,6 +21,8 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 **Release summary.** `ticket_delivery.py phase`, `artifact-summary` and `summary` compute the current phase and the artifact table, and write `summary.md` for each release. `/wire:work` reads the summary first.
 
+**Ticket delivery and the release claim.** A release built from tickets (`delivery: tickets`) holds no release claim. The runnable set and the single-writer roll-up of `status.md` and `execution_log.md` still apply (wire#455).
+
 **Reviews through an assistant.** A review comment that starts with an assistant prefix, such as `[Grokbot for Mark]`, is recorded as the assistant acting for the person, with the comment text kept as evidence.
 
 **Looker dashboards as JSON** (wire#457). `/wire:dashboards-generate --from-looker` saves a dashboard built in the Looker UI to the client repository as JSON, without ids, timestamps or counts, so a pull request shows only real changes. `--import-to <folder>` loads it into a folder. `/wire:dashboards-validate` checks every tile's fields against the explore and runs each tile's query once. Both use [looker-cli](https://github.com/looker-open-source/looker-cli) 1.3.0, pinned with its checksums; `wire doctor` reports whether it is installed.
