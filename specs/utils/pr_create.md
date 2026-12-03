@@ -10,8 +10,13 @@ inputs:
   required:
     - name: release_folder
       description: "Path to the release folder"
-description: Create a Wire-aware GitHub pull request pre-populated from session artifacts
-argument-hint: <release-folder>
+  optional:
+    - name: base
+      description: "--base <branch>. The branch the pull request merges into. Omitted: the release branch in a release built from tickets, else the repository's default branch"
+    - name: ruling
+      description: "--ruling <id>. A recorded ruling that lets a pull request into the default branch go ahead before the UAT and data quality reviews are approved"
+description: Create a Wire-aware GitHub pull request pre-populated from session artifacts; a pull request into the default branch waits for the UAT and data quality reviews unless a ruling is named
+argument-hint: <release-folder> [--base <branch>] [--ruling <id>]
 
 ---
 
@@ -24,7 +29,7 @@ Create a pull request for the current branch, pre-populated from Wire session ar
 ## Usage
 
 ```bash
-/wire:utils-pr-create [release-folder]
+/wire:utils-pr-create [release-folder] [--base <branch>] [--ruling <id>]
 ```
 
 If `release-folder` is omitted, infer it from the most recently modified `.wire/releases/*/status.md` file.
@@ -61,6 +66,31 @@ From the diff output, identify which artifact files changed. Map changed file pa
 - `enablement/` → `training` / `documentation`
 - `planning/` → `release_brief` / `sprint_plan` / `problem_definition`
 
+### Step 2b: Default-branch gate (wire#451)
+
+Find the base: `--base`, else the release branch when `status.md` has
+`delivery: tickets` and this is a ticket branch, else the repository's default
+branch (`gh repo view --json defaultBranchRef -q .defaultBranchRef.name`).
+
+When the base is the repository's default branch, run:
+
+```bash
+python3 <wire>/scripts/wire_gate.py default-branch-ready <release-folder>
+```
+
+The script checks `uat.review` and `data_quality.review`, each only where the
+release carries it (not `not_applicable`).
+
+| Exit | `--ruling` | What happens |
+|---|---|---|
+| 0 | any | Go on |
+| 5 | none | Show the lines the script prints (which review is not `approved`) and stop. Ask for a ruling: approve the reviews first (`/wire:uat-review <release>`, `/wire:data_quality-review <release>`), or a person records a ruling that lets the pull request go ahead. Write a `blocked` row: `gate: <artifact>.review required approved, was <state>` |
+| 5 | `<id>` | Check the ruling exists in `decisions.md` (`specs/utils/director_operating_model.md`, "Rulings") and was made by a person. If it was, go on and add `Proceeds under ruling <id>` as the first line of the pull request body, with the reviews still open. If it does not exist, stop as above |
+
+An agent never writes the ruling itself. In a release built from tickets the
+ticket and release pull requests into the release branch are not gated by
+this step; only the pull request into the default branch is.
+
 ### Step 3: Check for Existing PR
 
 ```bash
@@ -95,6 +125,20 @@ Read `TEMPLATES/pr_template.md` and populate each section:
 
 **Checklist**: Leave all items unchecked — the reviewer should tick them on inspection.
 
+**What to check** (wire#454): for each artifact the pull request changes, add a short review checklist under a `## What to check` heading, three to five unchecked items, each one a thing the reviewer can confirm from the diff or the evidence. Use the artifact's row below; for an artifact not listed, name its validate report and the requirement ids it serves. The reviewer's comment is kept as review evidence when the roll-up records the approval (`specs/utils/status_sync.md` Step 4g), so ask for one line per item checked.
+
+| Artifact | Items |
+|---|---|
+| `requirements` | Every SoW deliverable has a requirement; each requirement is testable; out-of-scope items are listed |
+| `data_model` | Grain stated for each table; keys and joins match the conceptual model; every requirement is placed |
+| `dbt` | Models follow the naming rules (lint result in the body); tests cover keys; `dbt build` evidence for the changed models |
+| `data_quality` | Each acceptance criterion has a test or query; reconciliation figures and tolerance are shown |
+| `semantic_layer` | Every new field reads a real column; explores join on the modelled keys; the validator result is shown |
+| `dashboards` | Each tile maps to a catalogue row; numbers match the reconciliation; filters behave as specified |
+| `uat` | Each test case has an outcome and a tester; failures have a decision |
+| `documentation` | Status claims (Done, Pending, dates) match the latest ticket records |
+| `deployment` | Every step has a rollback; credentials named; post-deploy checks listed |
+
 **Client template and review rules (wire#380)**: If `.wire/engagement/review_profile.yml` names a `pr_template` (schema in `wire/schemas/review-profile-schema.md`), or the repo has its own PR template, use the client's headings and put the sections above under them; never drop a client heading. Draft the body in the profile's `drafts_folder` (default `.wire/local/pr_drafts/`, which must be git-ignored). When rule findings or ticket requirements are known, add the two tables `wire/scripts/review_rules.py` writes: rule findings with dispositions (never blocking) and the requirements table, with any `not met` requirement raised as a question. When `/wire:utils-dev-test-evidence` has run on this branch, add its verdict table.
 
 ### Step 5: Confirm and Create
@@ -103,7 +147,7 @@ Show the populated PR body to the user in full, then ask:
 ```
 Ready to create PR with the above body?
 Title: [derived title]
-Base: main
+Base: [base from Step 2b]
 (yes / edit title / cancel)
 ```
 
@@ -112,7 +156,7 @@ Derive the title from: `[client_name] [release_folder] — [comma-separated list
 On confirmation:
 
 ```bash
-gh pr create --title "[title]" --base main --body "$(cat <<'EOF'
+gh pr create --title "[title]" --base [base] --body "$(cat <<'EOF'
 [populated body]
 EOF
 )"

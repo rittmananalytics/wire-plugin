@@ -287,7 +287,7 @@ Append one line to `.wire/execution_log.md` (engagement root, or the active
 release's log if no engagement-root log exists):
 
 ```
-| YYYY-MM-DD HH:MM | skill | release-director | activated | Orchestrating <release> in <mode> mode | <git user> | orchestrator |
+| YYYY-MM-DD HH:MMZ | skill | release-director | Orchestrating <release> in <mode> mode | <git user> | orchestrator | n/a | n/a | n/a |
 ```
 
 Create the file with the standard header from `specs/utils/execution_log.md`

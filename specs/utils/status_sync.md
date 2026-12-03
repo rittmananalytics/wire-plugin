@@ -74,8 +74,21 @@ with the file and line. Each problem carries its drift category:
 |---|---|---|
 | `duplicate` | `status_duplicate_key` | Show both copies with their lines and values, and the evidence for which is newer: execution-log rows for that artifact and step, and `git log -L <line>,<line>:<file>` for when each line was written. Propose keeping the newer value as the key, and moving the other to a `prior_<key>` field when it is worth keeping (an earlier approval date), otherwise removing it. Ask, one at a time; the later line in the file is not always the newer value |
 | `parse` | `status_unparseable` | Show the line and the parser's message, and propose the smallest edit that makes the file parse. Ask |
+| `<n> cells, expected <k>`, `missing session`, "skill row has the skill id in Command" or "skill row has `activated` as a cell" in an execution log (from `status_file.py check-log`) | `log_shape` | Show the row as it is and the proposed row in the header's shape. A skill row becomes nine cells: Command `skill`, Result the skill id (taken from `skill <id>` in Command when it is there; no `wire:` prefix), Detail the trigger, then By, Session and the three metric cells. An `activated` cell and empty or `n/a` trailing cells are dropped. When more than three cells are left, the last two are By and Session and the rest are joined into Detail with `; `. A missing By or Session becomes `unknown`. No other cell's text changes. A row whose skill id or trigger cannot be found is shown with no proposal, for the consultant to fix by hand. Ask, one row at a time |
 
-These two are resolved before Step 2, and before any other drift is
+**`log_shape` is the one permitted in-place edit of an existing log row.**
+The log is append only (`specs/utils/execution_log.md` rule 1), and a row's
+content is never changed. A shape repair moves the row's existing values into
+the right cells and adds `unknown` where Session is missing; what the row
+says happened, when and by whom stays the same. It is allowed because every
+reader parses the log by position, so a row in the wrong shape gives wrong
+By, Session and metric values to all of them. Rewrite only rows the
+consultant confirms, one at a time, and record the repair count in the Step 7
+row.
+
+`log_shape` never blocks a command (`specs/utils/precondition_gate.md` Step
+A reports it as a warning), and it does not have to be resolved before Step 2.
+The other two are resolved before Step 2, and before any other drift is
 classified, because every later step reads values from the file. Nothing else
 is proposed until the file reads cleanly; once it does, run the script again
 and continue. A declined repair ends the sync with the report alone, as Step 6
@@ -180,17 +193,49 @@ so) and whose run log has rows not yet in `execution_log.md`:
 | Condition | Category | Proposal |
 |---|---|---|
 | Ticket merged, record says `merged: false` or nothing | `ticket_merge_unrecorded` | Set `merged: true` in the ticket record |
-| Ticket run log has rows not yet rolled up | `ticket_rows_pending` | Append the rows from `python3 <wire>/scripts/ticket_delivery.py merge-log <release> <ticket>` (roll-up time in Timestamp, `ticket <key>, ran <original time>:` in Detail, ticket order, no duplicates). Both times are UTC with the `Z` suffix (`2026-10-17 15:40Z`, `ran 2026-10-17 14:28Z`); an original time the ticket log wrote without a zone (before 4.4.3) is copied as written, never converted |
+| Ticket run log has rows not yet rolled up | `ticket_rows_pending` | Append the rows from `python3 <wire>/scripts/ticket_delivery.py merge-log <release> <ticket>` (roll-up time in Timestamp, `ticket <key>, ran <original time>:` in Detail, ticket order, no row skipped unless the release log holds the same row; see "Which rows are already rolled up" below). Both times are UTC with the `Z` suffix (`2026-10-17 15:40Z`, `ran 2026-10-17 14:28Z`); an original time the ticket log wrote without a zone (before 4.4.3) is copied as written, never converted |
 | A review result in the ticket record (`review: approved`) comes from the ticket's merged pull request, not from a review command row in its run log | `ticket_review_from_pr` | Record it as a pull request approval (below). Never write it as a review command run |
+| Ticket record holds `/wire:deployment-run` results (its Run table and run log) that `artifacts.deployment.run_results` does not | `deployment_run_pending` | Append the entries to `run_results` and set `artifacts.deployment.run` from them (`specs/deployment/run.md`) |
 | Ticket record has decisions not in `decisions.md` | `ticket_decisions_pending` | Copy them, next ids in sequence, citing the ticket |
 | `## Slices` table differs from `ticket_delivery.py status <release> --markdown` | `slices_stale` | Replace the table |
 | A step is complete for the release (every slice that has it) and `artifacts.<id>` does not say so | `record_behind` | Set the artifact's present lifecycle steps to done, with a `revision_history` entry: `complete across <n> slices (ticket roll-up)` |
 | A step is complete in some slices only | `in_sync` | None. Note `<k> of <n> slices` in the report; never mark the artifact done early |
 
 A ticket open on its branch is never rolled up: its rows stay in its own run
-log until it merges. Rows already rolled up are recognised by their Detail
-prefix and never added twice. The roll-up rows are appended after every other
+log until it merges. The roll-up rows are appended after every other
 backfilled row, in the order `merge-log` returns them.
+
+**Which rows are already rolled up** (wire#447). `merge-log` skips a ticket
+row only when the release log already holds a row for the same ticket with the
+same original run time, command, result and original Detail (the first 80
+characters after the `ran <time>: ` prefix). Two distinct rows the ticket
+wrote in the same minute by the same command with the same result (a dbt pull
+request and a LookML pull request, both `/wire:utils-pr-create`) are both
+rolled up. A second roll-up of the same ticket adds nothing.
+
+**Detail is copied in full** (wire#448). The rolled-up Detail is `ticket
+<key>, ran <original time>: ` followed by the ticket row's whole Detail. It is
+never cut and never ends in `…`. A `|` inside it becomes `/`. A reader of the
+release log sees why a step failed or what a reviewer asked for without
+opening the ticket log.
+
+**Count the rows.** `merge-log` prints `rolled up <n> of <m> ticket rows (<k>
+already present)` on standard error. Show that line in the report. When `<n>`
+plus `<k>` is not `<m>`, stop and say which rows are missing before writing.
+
+**Release summary** (wire-hosted-agents#230). After every roll-up, once the
+confirmed repairs are written, run:
+
+```bash
+python3 <wire>/scripts/ticket_delivery.py summary <release>
+```
+
+It writes `.wire/releases/<release>/summary.md` (under 150 lines): the release
+type, delivery, current phase, artifact states, slices, open parked
+decisions, the last 10 rulings (id and title), open tickets and what each
+waits on, and the release context rules. Commit it with the roll-up. Ticket
+sessions read it first (`/wire:work` Step 2) instead of reading the whole
+release. Never edit it by hand; run the script again.
 
 **Review results recorded from a pull request** (4.4.3). When a ticket's
 review result is a pull request approval (the reviewer approved the ticket's
@@ -203,11 +248,17 @@ what it is:
 2. Run `python3 <wire>/scripts/ticket_delivery.py pr-review <ticket>
    <artifact> <pr.json> --session "<what ran the roll-up>" --names
    <names.json>` (`names.json` maps GitHub logins to names, from the team
-   roster `.wire/engagement/team.yml` or the GitHub profile). It returns the
-   log row and the `status.md` fields.
+   roster `.wire/engagement/team.yml` or the GitHub profile). Pass each
+   assistant prefix with `--assistant-prefix "<prefix>"` (repeatable; the
+   default is `[Grokbot for Mark]`; the hosted agents pass their governance
+   template's `settings.assistant_prefixes`). It returns the log row, the
+   `status.md` fields and the `review_events` entry.
 3. The row: Command `/wire:<artifact>-review`, Result `approved`, Timestamp
    the roll-up time in UTC, **By the approver** (the author of the latest
-   approving review, never the person or agent running the roll-up), Detail
+   approving review, never the person or agent running the roll-up; when the
+   review body starts with an assistant prefix, `<assistant> (<account
+   owner>'s account)`, for example `Grokbot for Mark (Mark Rittman's
+   account)`), Detail
    `recorded from PR #<n> approved by <name> (ticket <key>, approved
    <time>Z)`, **Session what ran the roll-up** (`orchestrator [<id>]`, a lane
    label, or `typed` only when a person typed `/wire:status-sync`; ` as
@@ -218,7 +269,28 @@ what it is:
    separated), `reviewed_date` (the approval date, UTC) and `review_pr` (the
    pull request URL; a list when several pull requests approved slices of
    the step).
-5. A pull request merged with no approving review records no review result.
+5. `review_events` on `artifacts.<artifact>` (wire#454), one entry per
+   review read, approving or not, so the record keeps what the reviewer
+   wrote:
+
+   ```yaml
+   review_events:
+     - actor: "Mark Rittman"            # the account the review came from, by name
+       via: "Grokbot for Mark"          # only when the review body starts with an assistant prefix
+       date: "2026-12-02"
+       kind: internal                   # internal | client
+       evidence: "https://github.com/<org>/<repo>/pull/127#pullrequestreview-6143860280"
+       comment: "first 500 characters of the review body"
+       outcome: changes_requested       # approved | changes_requested | commented
+   ```
+
+   `actor` is the person whose account wrote the review. `via` names the
+   assistant when the body starts with one of the assistant prefixes; the
+   prefix is removed from `comment`. `evidence` is the review's URL.
+   `comment` is the review body, or the approval comment when the body is
+   empty, cut at 500 characters. A review with no body keeps `comment: ""`.
+   An entry already in the list (same `evidence`) is not added again.
+6. A pull request merged with no approving review records no review result.
    The script says so; report the step as still owing its review, with the
    command that holds it (`/wire:<artifact>-review <release>`).
 
@@ -242,6 +314,30 @@ between the record and the evidence is reported for the consultant to decide.
 Proposals are applied only on confirmation, and before the step states of
 4g's last two rows are worked out, so a step the new results complete counts
 as complete.
+
+**4i. Current phase and the summary table** (every release, wire#453). Run
+after 4a to 4h, against the states those repairs would leave:
+
+```bash
+python3 <wire>/scripts/ticket_delivery.py phase <release>
+python3 <wire>/scripts/ticket_delivery.py artifact-summary <release> --markdown
+```
+
+`phase` prints the first phase, in release-type order, that holds a required,
+in-scope artifact (not `not_applicable`) whose last step is not done, or
+`complete` when there is none. `artifact-summary` prints the Artifact Status
+Summary table from the front matter, with `not_applicable` shown as `N/A`.
+Both read `status.md` only; neither works anything out by hand.
+
+| Condition | Category | Proposal |
+|---|---|---|
+| `current_phase` (front matter) or the `Current Phase:` body line differs from `phase` | `phase_stale` | Set both to the script's value |
+| The `## Artifact Status Summary` table differs from `artifact-summary` | `summary_table_stale` | Replace the table with the script's output |
+| Both match | `in_sync` | None |
+
+The table is never edited by hand. A release that ended reading "Current
+Phase: Design" with every in-scope phase complete, and showing ruled-out
+artifacts as Not Started, is what this check exists to catch.
 
 ### Step 5: Present the Drift Report
 
@@ -285,6 +381,7 @@ On explicit confirmation (all items, or the picked subset):
 3. Apply sprint-plan story Status and totals repairs.
 4. Append backfilled execution-log rows and Session History rows.
 5. Recompute the Next Action section using `specs/status.md` Step 4's data-driven rule against the repaired states.
+6. Apply 4i last: set `current_phase` and the `Current Phase:` line, and replace the Artifact Status Summary table, from the scripts' output against the repaired file.
 
 `record_ahead` items are resolved one at a time with the consultant, never batch-applied.
 

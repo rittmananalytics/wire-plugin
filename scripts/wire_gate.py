@@ -21,7 +21,25 @@ of `specs/utils/runnable_set.md`), so the mod can never disagree with them:
           waits, or null with the blocker named.
 
 Both print one JSON object. Exit 0 whatever the answer; exit 2 only on a usage
-error. The framework root (release-types/, specs/, studio/) is the folder
+error.
+
+Two release-level gates read `status.md` directly (no resolver) and answer
+with an exit code, for `/wire:work`, `/wire:deployment-run` and
+`/wire:utils-pr-create`:
+
+    production-ready <release-folder>      (wire#450)
+          Exit 0 when `deployment.review` is `approved`; else exit 5 and print
+          `deployment review is <state>; production work waits for it`.
+
+    default-branch-ready <release-folder>  (wire#451)
+          Exit 0 when every one of `uat.review` and `data_quality.review`
+          that the release carries (in status.md, review not
+          `not_applicable`) is `approved`; else exit 5 and print one line per
+          review that is not. A ruling that lets a pull request proceed is
+          the command's to record, not this script's.
+
+A release folder is a path, or a release name under `.wire/releases/` in the
+current directory. Exit 2 when it has no status.md. The framework root (release-types/, specs/, studio/) is the folder
 above this script in both layouts: `wire/` in a checkout, the plugin root in a
 built plugin. `--framework` overrides it.
 """
@@ -183,7 +201,88 @@ def next_action(framework, repo, release, split_front_matter, read_rulings, reso
     return out
 
 
+# ---------------------------------------------------------------------------
+# Release-level gates (wire#450, wire#451): status.md read directly
+# ---------------------------------------------------------------------------
+REFUSE = 5
+DEFAULT_BRANCH_REVIEWS = ("uat", "data_quality")
+
+
+def release_artifacts(release_folder):
+    """The `artifacts` block of a release's status.md (front matter, or the
+    3.x body block), or None when the folder has no status.md."""
+    folder = Path(release_folder)
+    if not (folder / "status.md").is_file() and (Path(".wire/releases") / release_folder / "status.md").is_file():
+        folder = Path(".wire/releases") / release_folder
+    path = folder / "status.md"
+    if not path.is_file():
+        return None
+    import status_file  # same folder; duplicate keys reported, wire-plugin#2
+    text = path.read_text(encoding="utf-8", errors="replace")
+    data, _body, _problems = status_file.read_status(text)
+    arts = data.get("artifacts")
+    if not arts:
+        body = status_file.body_artifacts(text)[0]
+        arts = body.get("artifacts", body) if isinstance(body, dict) else {}
+    return arts if isinstance(arts, dict) else {}
+
+
+def _step(entry, step):
+    """One step's recorded state. A scalar entry (`uat: not_applicable`) is
+    every step's state."""
+    if entry is None:
+        return None
+    if not isinstance(entry, dict):
+        return str(entry)
+    value = entry.get(step)
+    return None if value is None else str(value)
+
+
+def production_ready(artifacts):
+    """(exit code, message) for production work (wire#450)."""
+    state = _step((artifacts or {}).get("deployment"), "review") or "not_started"
+    if state == "approved":
+        return 0, "deployment review is approved; production work can start"
+    return REFUSE, f"deployment review is {state}; production work waits for it"
+
+
+def default_branch_ready(artifacts):
+    """(exit code, lines) for a pull request into the default branch
+    (wire#451)."""
+    waiting, carried = [], []
+    for art in DEFAULT_BRANCH_REVIEWS:
+        entry = (artifacts or {}).get(art)
+        state = _step(entry, "review")
+        if entry is None or state == "not_applicable":
+            continue
+        carried.append(art)
+        if state != "approved":
+            waiting.append(f"{art} review is {state or 'not_started'}; a pull request into the default branch waits for it")
+    if waiting:
+        return REFUSE, waiting
+    if not carried:
+        return 0, ["the release carries no uat or data_quality review; nothing to wait for"]
+    return 0, [f"{art} review is approved" for art in carried]
+
+
 def main(argv=None):
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if raw and raw[0] in ("production-ready", "default-branch-ready"):
+        ap = argparse.ArgumentParser(prog=f"wire_gate.py {raw[0]}")
+        ap.add_argument("release_folder")
+        args = ap.parse_args(raw[1:])
+        sys.path.insert(0, str(HERE))
+        artifacts = release_artifacts(args.release_folder)
+        if artifacts is None:
+            print(f"no status.md for release {args.release_folder!r}", file=sys.stderr)
+            return 2
+        if raw[0] == "production-ready":
+            code, message = production_ready(artifacts)
+            print(message)
+        else:
+            code, lines = default_branch_ready(artifacts)
+            print("\n".join(lines))
+        return code
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("gate", "next"):

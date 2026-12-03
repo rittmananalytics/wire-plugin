@@ -489,6 +489,26 @@ agents:
 The 30-minute figure is the same stall threshold lanes use, for the same
 reason: a session that has not written for half an hour is not mid-flight.
 
+**A release built from tickets holds no claim** (`delivery: tickets`,
+`specs/utils/ticket_delivery.md`, wire#455). Each ticket runs in its own
+session on its own branch, and the tracker coordinates who works which
+ticket. `agents.coordinator_session` stays `null`, and the claim resolution
+above does not run: no session claims the release, joins it, takes it over
+or is refused by it. What still applies:
+
+- **The runnable set.** A ticket starts only when `ticket_delivery.py
+  runnable` says it can, slice by slice (`specs/utils/runnable_set.md`,
+  "Releases built from tickets").
+- **The single writer.** On a ticket branch a session writes only that
+  ticket's files. The release record (`status.md`, `execution_log.md`,
+  `decisions.md`) is written on the release branch by one roll-up at a time
+  (`/wire:status-sync` Step 4g). The roll-up is the single writer.
+- **Lanes.** A ticket is one foreground piece of work; it is never dispatched
+  as a lane.
+
+A null claim on such a release is not a defect, and a release record showing
+many sessions with no claim is the expected shape.
+
 **One driver per release.** More than one person works at the engagement level:
 different releases, different branches. A second person on the same release is
 a reviewer. If a release must genuinely be split between two people, the second

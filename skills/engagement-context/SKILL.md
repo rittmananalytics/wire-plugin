@@ -14,7 +14,7 @@ triggers:
 Before proceeding with any work, append a one-line entry to `.wire/execution_log.md` (at engagement root, or within the active release if no engagement-root log exists):
 
 ```
-| YYYY-MM-DD HH:MM | skill | engagement-context | activated | Context loaded for new conversation |
+| YYYY-MM-DD HH:MMZ | skill | engagement-context | Context loaded for new conversation | <by> | <session> | n/a | n/a | n/a |
 ```
 
 If `.wire/execution_log.md` does not exist, create it with the standard header first.

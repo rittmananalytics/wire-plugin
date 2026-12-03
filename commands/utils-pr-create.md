@@ -122,8 +122,13 @@ inputs:
   required:
     - name: release_folder
       description: "Path to the release folder"
-description: Create a Wire-aware GitHub pull request pre-populated from session artifacts
-argument-hint: <release-folder>
+  optional:
+    - name: base
+      description: "--base <branch>. The branch the pull request merges into. Omitted: the release branch in a release built from tickets, else the repository's default branch"
+    - name: ruling
+      description: "--ruling <id>. A recorded ruling that lets a pull request into the default branch go ahead before the UAT and data quality reviews are approved"
+description: Create a Wire-aware GitHub pull request pre-populated from session artifacts; a pull request into the default branch waits for the UAT and data quality reviews unless a ruling is named
+argument-hint: <release-folder> [--base <branch>] [--ruling <id>]
 
 ---
 
@@ -136,7 +141,7 @@ Create a pull request for the current branch, pre-populated from Wire session ar
 ## Usage
 
 ```bash
-/wire:utils-pr-create [release-folder]
+/wire:utils-pr-create [release-folder] [--base <branch>] [--ruling <id>]
 ```
 
 If `release-folder` is omitted, infer it from the most recently modified `.wire/releases/*/status.md` file.
@@ -173,6 +178,31 @@ From the diff output, identify which artifact files changed. Map changed file pa
 - `enablement/` → `training` / `documentation`
 - `planning/` → `release_brief` / `sprint_plan` / `problem_definition`
 
+### Step 2b: Default-branch gate (wire#451)
+
+Find the base: `--base`, else the release branch when `status.md` has
+`delivery: tickets` and this is a ticket branch, else the repository's default
+branch (`gh repo view --json defaultBranchRef -q .defaultBranchRef.name`).
+
+When the base is the repository's default branch, run:
+
+```bash
+python3 <wire>/scripts/wire_gate.py default-branch-ready <release-folder>
+```
+
+The script checks `uat.review` and `data_quality.review`, each only where the
+release carries it (not `not_applicable`).
+
+| Exit | `--ruling` | What happens |
+|---|---|---|
+| 0 | any | Go on |
+| 5 | none | Show the lines the script prints (which review is not `approved`) and stop. Ask for a ruling: approve the reviews first (`/wire:uat-review <release>`, `/wire:data_quality-review <release>`), or a person records a ruling that lets the pull request go ahead. Write a `blocked` row: `gate: <artifact>.review required approved, was <state>` |
+| 5 | `<id>` | Check the ruling exists in `decisions.md` (`specs/utils/director_operating_model.md`, "Rulings") and was made by a person. If it was, go on and add `Proceeds under ruling <id>` as the first line of the pull request body, with the reviews still open. If it does not exist, stop as above |
+
+An agent never writes the ruling itself. In a release built from tickets the
+ticket and release pull requests into the release branch are not gated by
+this step; only the pull request into the default branch is.
+
 ### Step 3: Check for Existing PR
 
 ```bash
@@ -207,6 +237,20 @@ Read `TEMPLATES/pr_template.md` and populate each section:
 
 **Checklist**: Leave all items unchecked — the reviewer should tick them on inspection.
 
+**What to check** (wire#454): for each artifact the pull request changes, add a short review checklist under a `## What to check` heading, three to five unchecked items, each one a thing the reviewer can confirm from the diff or the evidence. Use the artifact's row below; for an artifact not listed, name its validate report and the requirement ids it serves. The reviewer's comment is kept as review evidence when the roll-up records the approval (`specs/utils/status_sync.md` Step 4g), so ask for one line per item checked.
+
+| Artifact | Items |
+|---|---|
+| `requirements` | Every SoW deliverable has a requirement; each requirement is testable; out-of-scope items are listed |
+| `data_model` | Grain stated for each table; keys and joins match the conceptual model; every requirement is placed |
+| `dbt` | Models follow the naming rules (lint result in the body); tests cover keys; `dbt build` evidence for the changed models |
+| `data_quality` | Each acceptance criterion has a test or query; reconciliation figures and tolerance are shown |
+| `semantic_layer` | Every new field reads a real column; explores join on the modelled keys; the validator result is shown |
+| `dashboards` | Each tile maps to a catalogue row; numbers match the reconciliation; filters behave as specified |
+| `uat` | Each test case has an outcome and a tester; failures have a decision |
+| `documentation` | Status claims (Done, Pending, dates) match the latest ticket records |
+| `deployment` | Every step has a rollback; credentials named; post-deploy checks listed |
+
 **Client template and review rules (wire#380)**: If `.wire/engagement/review_profile.yml` names a `pr_template` (schema in `wire/schemas/review-profile-schema.md`), or the repo has its own PR template, use the client's headings and put the sections above under them; never drop a client heading. Draft the body in the profile's `drafts_folder` (default `.wire/local/pr_drafts/`, which must be git-ignored). When rule findings or ticket requirements are known, add the two tables `wire/scripts/review_rules.py` writes: rule findings with dispositions (never blocking) and the requirements table, with any `not met` requirement raised as a question. When `/wire:utils-dev-test-evidence` has run on this branch, add its verdict table.
 
 ### Step 5: Confirm and Create
@@ -215,7 +259,7 @@ Show the populated PR body to the user in full, then ask:
 ```
 Ready to create PR with the above body?
 Title: [derived title]
-Base: main
+Base: [base from Step 2b]
 (yes / edit title / cancel)
 ```
 
@@ -224,7 +268,7 @@ Derive the title from: `[client_name] [release_folder] — [comma-separated list
 On confirmation:
 
 ```bash
-gh pr create --title "[title]" --base main --body "$(cat <<'EOF'
+gh pr create --title "[title]" --base [base] --body "$(cat <<'EOF'
 [populated body]
 EOF
 )"
@@ -324,16 +368,15 @@ Then append one row per execution:
   original time quoted in Detail (`ran 2026-10-17 14:28Z`), in the release log
   and in ticket run logs. From Wire 4.4.3; see "Time zones" below.
 - **Command**: Either the `/wire:*` command invoked, or `skill` for a skill activation entry
-- **Result / Skill name**: For commands, the outcome; for skills, the skill identifier. Use one of:
+- **Result / Skill name**: For commands, the outcome; for skills, the skill identifier (no `wire:` prefix). Use one of:
   - `complete` — generate command finished successfully
   - `pass` — validate command passed all checks
   - `fail` — validate command found failures
-  - `approved` — review command: stakeholder approved
-  - `changes_requested` — review command: stakeholder requested changes
+  - `approved`: review command, stakeholder approved. Also `/wire:utils-milestone-exit`: a person signed the milestone off
+  - `changes_requested`: review command, stakeholder requested changes. Also `/wire:deployment-run`: a QA finding on production after a run (never logged as `/wire:deployment-review`)
   - `created` — `/wire:new` created a new project
   - `archived` — `/wire:archive` archived a project
   - `removed` — `/wire:remove` deleted a project
-  - `activated` — a skill was auto-activated (used with `skill` in the Command column)
   - `override` — `specs/utils/precondition_gate.md` recorded a consultant overriding an unmet precondition, or an advisory gate satisfied by a director's ruling
   - `mode` — the director handed control over or took it back ("you drive" / "I'll drive"), per `specs/utils/director_operating_model.md`
   - `blocked` — `specs/utils/precondition_gate.md` Step 2 stopped the command on an unmet blocking precondition and the consultant chose not to override; Detail is `gate: <dep_artifact>.<dep_action> required <outcome>, was <actual>` and the Command cell carries the command in full. The Wire mod's commands band shows these rows as `Not run: <command>, gate: <...>`
@@ -343,7 +386,7 @@ Then append one row per execution:
   - For review: reviewer name and brief feedback if changes requested
   - For new: project type and client name
   - For archive/remove: project name
-  - For skill activations: brief description of what triggered the skill
+  - For skill activations: what triggered the skill (never the word `activated` on its own)
   - For override: the unmet precondition, who overrode it, and their reason
   - For a ruling-satisfied advisory gate: the precondition and the ruling id
 - **By**: the git user (`git config user.name`), or `unknown` if git has no
@@ -381,11 +424,25 @@ Then append one row per execution:
 
 ## Skill Activation Entries
 
-When a skill activates, it appends a row in the same format as commands, using `skill` in the Command column and the skill identifier in the Result column, with `n/a` in all three metric columns:
+When a skill activates, it appends a row in the same nine-cell form as commands (wire#446):
 
 ```markdown
-| YYYY-MM-DD HH:MMZ | skill | <skill-identifier> | activated | <brief trigger description> | <by> | <session> | n/a | n/a | n/a |
+| YYYY-MM-DD HH:MMZ | skill | <skill-id> | <trigger> | <by> | <session> | n/a | n/a | n/a |
 ```
+
+| Cell | Value |
+|---|---|
+| Command | `skill` |
+| Result | The skill identifier from the table below, with no `wire:` prefix |
+| Detail | What triggered the skill, for example `iteration WIREGSC-90 step 3` |
+| By | The git user, as for a command row |
+| Session | What invoked the run, as for a command row. Never empty, never `n/a` |
+| Duration, Tokens, Cost (USD) | `n/a` |
+
+`activated` is never a cell of its own, and the skill identifier never goes in
+the Command or Detail cell. A row with ten cells pushes the session into
+Duration, and a row with the identifier in Detail is counted as an unknown
+skill by every reader that parses the log by position.
 
 Skill identifiers:
 
@@ -440,8 +497,8 @@ This check is self-contained within this utility, so every caller gets it automa
    Duration, Tokens, and Cost cells of the most recent row, and nothing else.
 2. **One row per command execution** — even if a command is re-run, add a new row (this creates the revision history)
 3. **Always log after status.md is updated** — the log entry should reflect the final state
-4. **Pipe characters in detail** — if the detail text contains `|`, replace with `—` to preserve table formatting
-5. **Keep detail under 120 characters** — be concise
+4. **Pipe characters in detail.** If the detail text contains `|`, replace it with `/` to keep the table intact.
+5. **Keep detail under 120 characters** when writing a row: be concise. A roll-up copies a ticket row's Detail in full and never cuts it (`specs/utils/status_sync.md` Step 4g, wire#448)
 6. **Timestamps must not go backwards.** Because rows are appended in the order
    things happened, each row's timestamp is greater than or equal to the row
    above it. A row whose timestamp precedes its predecessor's means either the
@@ -469,17 +526,38 @@ This check is self-contained within this utility, so every caller gets it automa
    (`specs/utils/status_sync.md` Step 1b). In orchestrated mode the
    orchestrating session runs the check when it writes `status.md` from a
    lane's state file.
-8. **Never fabricate metrics.** Tokens and Cost are written as `n/a` and only
+9. **Every row has the header's cell count and a Session.** In a log with
+   the nine-column header, every row has exactly nine cells, command and
+   skill rows alike. Older headers (six or four data columns, see "Legacy
+   five-column rows") set the count for rows written under them. The Session
+   cell of a nine-column row is never empty and never `n/a`. Run
+   `python3 <wire>/scripts/status_file.py check-log <path>` after writing to
+   a log by hand or by script; it prints `<path>:<line>: <n> cells, expected
+   9` (or 6 or 4) for each bad row, `missing session` for a row with no
+   Session, "skill row has the skill id in Command" for a row written as
+   `| ts | skill <id> | ...`, and "skill row has `activated` as a cell"
+   for a skill row with `activated` in any cell, and exits 1.
+   `status_file.py check <release folder>` runs it on `execution_log.md` and every `iterations/*.execution_log.md` (wire#446).
+   A bad row never blocks a run: the precondition gate shows it as a
+   warning. It is repaired by `/wire:status-sync` (Step 1b, `log_shape`),
+   with the consultant's confirmation, one row at a time. `status_file.py
+   check` prints log-shape findings as `warning:` lines and exits 0 when
+   they are its only findings; `check --strict-log` makes them exit 1, and
+   `check-log` alone exits 1 on any bad row. Wire checks in CI use
+   `--strict-log` and fail only on bad rows a pull request adds, never on
+   rows already in the log.
+10. **Never fabricate metrics.** Tokens and Cost are written as `n/a` and only
    ever filled by tooling that measured them. A best guess is worse than
    `n/a` in a client-facing audit trail.
-9. **One time zone.** Every Timestamp, and every time quoted in Detail, is UTC
+11. **One time zone.** Every Timestamp, and every time quoted in Detail, is UTC
    with the `Z` suffix. A row is never written in local time, and a time
    with no zone is never converted by guessing the zone it was written in.
-10. **Review rows say what they are.** A review result recorded from a merged
+12. **Review rows say what they are.** A review result recorded from a merged
     pull request, not from a review command run, follows
     `specs/utils/status_sync.md` Step 4g: By is the approver, Detail says
     `recorded from PR #<n> approved by <name>`, and Session is what ran the
-    roll-up.
+    roll-up. When an assistant wrote the review from a person's account, By
+    names both: `Grokbot for Mark (Mark Rittman's account)` (wire#454).
 
 ## Time zones
 
@@ -566,7 +644,7 @@ columns existed have four or six. They stay valid and are never rewritten:
 
 | Timestamp | Command | Result | Detail | By | Session | Duration | Tokens | Cost (USD) |
 |-----------|---------|--------|--------|----|---------|----------|--------|------------|
-| 2026-02-22 14:30Z | skill | engagement-context | activated | Context loaded for new conversation | Jane Smith | typed | n/a | n/a | n/a |
+| 2026-02-22 14:30Z | skill | engagement-context | Context loaded for new conversation | Jane Smith | typed | n/a | n/a | n/a |
 | 2026-02-22 14:35Z | /wire:new | created | Project created (type: full_platform, client: Acme Corp) | Jane Smith | typed | 3m 40s | 84210 | $0.61 |
 | 2026-02-22 14:40Z | /wire:requirements-generate | complete | Generated requirements specification (3 files) | Jane Smith | orchestrator [a1b2c3] | 18m 05s | 412876 | $3.18 |
 | 2026-02-22 15:12Z | /wire:requirements-validate | pass | 14 checks passed, 0 failed | Jane Smith | orchestrator [a1b2c3] | 6m 22s | 156430 | $1.02 |

@@ -53,9 +53,30 @@ python3 <wire>/scripts/status_file.py check .wire/releases/<release_folder>
 
 It checks `status.md` (front matter, and the fenced YAML block a 3.x file
 keeps under `## Artifacts`) and each ticket record in `iterations/`, and
-prints one line per problem with the file and line. Exit 0: nothing found;
-continue to Step 0, or return to the calling spec if it declares no
-preconditions. Exit 1: stop and output:
+prints one line per problem with the file and line. It also runs the log-shape
+check on `execution_log.md` and each `iterations/*.execution_log.md`
+(`specs/utils/execution_log.md` rule 9).
+
+The exit code decides:
+
+| Exit | Printed | What happens |
+|---|---|---|
+| 0, nothing printed | Nothing found | Continue to Step 0, or return to the calling spec if it declares no preconditions |
+| 0, `warning:` lines | Log-shape findings only (`<n> cells, expected <k>` or `missing session`) | Show them under the heading below and continue as for a clean exit |
+| 1 | A duplicate key or a parse error in `status.md` or a ticket record | Stop, as below |
+
+Log shape never blocks a run (wire#446): an old-form skill row says nothing
+about the release's state. The gate never passes `--strict-log`; that flag is
+for CI.
+
+```
+Warning: execution log rows with the wrong shape (<n>); the run goes on:
+  <one warning: line per finding, as the script prints it>
+Repair them with /wire:status-sync <release_folder> (Step 1b, log_shape).
+```
+
+Exit 1: stop and output (`warning:` lines, if any, are
+listed after it as warnings):
 
 ```
 🚫 status.md cannot be read safely — <release_folder>:

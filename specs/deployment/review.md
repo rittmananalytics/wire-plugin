@@ -39,6 +39,8 @@ Follow `specs/utils/precondition_gate.md` before proceeding.
 
 Record stakeholder feedback on the deployment. Captures approval or change requests.
 
+This command reviews the deployment **plan**. Approval lets production work start: `/wire:deployment-run` runs the approved plan and refuses to start until `deployment.review` is `approved` (wire#450). A QA finding on production after the run is logged against `/wire:deployment-run`, not here; the plan's approval stands.
+
 ## Usage
 
 ```bash
@@ -131,6 +133,7 @@ deployment:
   review: approved
   reviewed_by: "[Reviewer]"
   reviewed_date: 2026-02-13
+  run: not_started
 ```
 
 **Suggest next steps**:
@@ -144,7 +147,7 @@ On Claude Code the same approval can be recorded with no model turn: `/wire-appr
 
 ### Next Steps
 
-[Next artifact or phase]
+Run the approved plan: `/wire:deployment-run <release>`. It records a result per step and stops for a named person where a step needs rights the agent does not hold.
 ```
 
 ### Step 4b: If Changes Requested

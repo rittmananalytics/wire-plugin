@@ -138,6 +138,41 @@ dimension a listened filter filters on is reported, because that filter will not
 tile.
 Severity: **Info**. Legitimate in some designs, worth a reader knowing.
 
+**Checks for dashboards saved as JSON.** When `artifacts.dashboards.json_dashboards` in
+`status.md` lists any file (`dashboards-generate` Step 4L, `bi_tool: looker`), Checks 1 to 9
+apply to it as to a LookML dashboard, reading tiles from `dashboard_elements`, and Checks 10 and
+11 run as well. For Check 7, a JSON dashboard passes when it parses and
+`looker_dashboard_json.py normalise <file> --out -` returns the file unchanged (it was saved by
+the script, not edited by hand). Never edit a saved JSON file to make a check pass.
+
+**Check 10: Every tile's fields exist in the explore.** Refresh the release folder's
+`dev/dashboards/explore_fields.json` from the Looker MCP (`get_dimensions`, `get_measures` per
+explore the dashboard reads, form `{"<model>::<explore>": [...]}`), then run:
+
+```bash
+python3 <wire>/scripts/looker_dashboard_json.py check <file> --fields dev/dashboards/explore_fields.json
+```
+
+Exit 1 lists each tile whose fields, pivots, sorts, filters, custom fields or listened filters
+are not in the explore, and each explore missing from the list. Table calculations and custom
+fields the query defines itself are not reported.
+Severity: **Critical**.
+
+**Check 11: Each tile's query runs once.** Write one query file per tile (a merged tile gives
+one per source query) and run each once through looker-cli's `query runquery --file`:
+
+```bash
+python3 <wire>/scripts/looker_dashboard_json.py queries <file> --out-dir dev/dashboards/queries/<slug>
+python3 <wire>/scripts/looker_dashboard_json.py run-queries dev/dashboards/queries/<slug> [--profile <name>]
+```
+
+A query that errors, or returns a Looker error row, fails. The result records row counts only;
+the rows are client data and are not kept. Run each query once per validate; do not retry a
+failing query in a loop. If looker-cli is not installed (`cli-version` reports
+`not_installed`) or cannot sign in, record `unverified`, which is not a pass. Credentials are
+looker-cli's own (see `dashboards-generate` Step 4L.2); never ask for them in the conversation.
+Severity: **Critical**. `unverified` is not a pass.
+
 ### Step 3: Generate Validation Report
 
 **Output Format**:
@@ -161,6 +196,8 @@ Severity: **Info**. Legitimate in some designs, worth a reader knowing.
 | 7 | Dashboard files parse | Critical | PASS/FAIL/unverified | |
 | 8 | No mock or literal data | Critical | PASS/FAIL | [list] |
 | 9 | Filters and tiles agree on grain | Info | PASS/note | [list] |
+| 10 | JSON dashboards: tile fields exist in the explore | Critical | PASS/FAIL/n.a. | [list] |
+| 11 | JSON dashboards: each tile query runs | Critical | PASS/FAIL/unverified/n.a. | [N run, N failed] |
 
 ### Verdict
 
@@ -184,6 +221,10 @@ report with a named reason. Info items never fail the check.
      validate: pass | fail
      review: not_started
      validated_date: 2026-02-13
+     json_field_check: pass | fail | n.a.          # Check 10
+     json_queries: pass | fail | unverified | n.a. # Check 11
+     json_queries_run: N
+     json_queries_failed: N
    ```
 3. Write updated status.md
 

@@ -10,7 +10,7 @@ description: Activates when creating or modifying LookML views, explores, and da
 Before proceeding, append a one-line entry to `.wire/execution_log.md`:
 
 ```
-| YYYY-MM-DD HH:MM | skill | lookml-content-authoring | activated | LookML view, explore, or model work triggered this skill |
+| YYYY-MM-DD HH:MMZ | skill | lookml-content-authoring | LookML view, explore, or model work triggered this skill | <by> | <session> | n/a | n/a | n/a |
 ```
 
 If `.wire/execution_log.md` does not exist, create it with the standard header first (see `specs/utils/execution_log.md`). If no `.wire/` directory exists in the current repo, skip this step.

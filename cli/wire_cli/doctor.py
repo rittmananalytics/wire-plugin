@@ -27,6 +27,30 @@ def lmstudio_models(url: str = "http://localhost:1234/v1/models") -> list:
         return []
 
 
+def looker_cli_row(root: Path | None = None) -> str:
+    """looker-cli (wire#457): installed version against the pin. Reporting
+    only; Wire never needs it except to save Looker UI dashboards as JSON."""
+    import importlib.util
+    root = root or Path(__file__).resolve().parents[2]
+    script = root / "scripts" / "looker_dashboard_json.py"
+    if not script.is_file():
+        return "not checked (scripts/looker_dashboard_json.py not shipped here)"
+    spec = importlib.util.spec_from_file_location("_wire_looker_dashboard_json", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    res = mod.cli_version(None, str(root / "looker_cli" / "pinned_version.txt"))
+    pin = res.get("pin") or "no pin"
+    if res["status"] == "not_installed":
+        return f"not installed (optional; pinned {pin}; needed only to save Looker UI dashboards as JSON)"
+    if res["status"] == "matches_pin":
+        return f"{res['installed']} (matches pin {pin})"
+    if res["status"] == "older_than_pin":
+        return f"{res['installed']} (older than pin {pin}; upgrade before saving dashboards)"
+    if res["status"] == "newer_than_pin":
+        return f"{res['installed']} (newer than pin {pin}; not yet tested with Wire)"
+    return f"present, version unknown (pin {pin})"
+
+
 def doctor(repo: Path, env: dict, args, out=print) -> int:
     rows = []
     from .harness.codex import find_codex
@@ -64,6 +88,7 @@ def doctor(repo: Path, env: dict, args, out=print) -> int:
     selected = load_selection(repo)
     rows.append(("MCP servers (this engagement)", ", ".join(sorted(selected)) if selected
                  else f"none selected ({SELECTION_FILE}; wire mcp list, wire mcp add <server>)"))
+    rows.append(("looker-cli", looker_cli_row()))
     models = lmstudio_models()
     rows.append(("LM Studio (localhost:1234)", ", ".join(models) if models else "not reachable (`lms server start --port 1234`)"))
     hooks = repo / ".codex" / "hooks" / "wire_hooks.py"

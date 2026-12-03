@@ -139,6 +139,9 @@ unchanged.
 For each other ticket, from its title and text:
 
 1. Propose the **kind** (`specs/utils/ticket_delivery.md`, "Ticket kinds").
+   A ticket for a statement-of-work milestone's exit or sign-off ("R4 exit",
+   "milestone 2 sign-off") is kind `milestone_exit` with step
+   `milestone_exit`, not plain work.
 2. Propose the **slice** and its kind. With a Modality link, the slice is the
    linked object. Without one, propose a match to a model object, or a
    plain-text slice from the ticket's wording ("marketing spend in CPA: dbt").

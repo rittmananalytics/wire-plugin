@@ -861,6 +861,13 @@
     "telemetry": true
   },
   {
+    "command": "deployment-run",
+    "spec": "deployment/run",
+    "description": "Run the approved deployment plan step by step, gated on the deployment review, and record a result per step",
+    "arguments": "<release-folder>",
+    "telemetry": true
+  },
+  {
     "command": "training-generate",
     "spec": "enablement/training_generate",
     "description": "Generate training materials",
@@ -1040,6 +1047,13 @@
     "spec": "utils/pr_create",
     "description": "Create a Wire-aware GitHub pull request pre-populated from session artifacts",
     "arguments": "[release-folder]",
+    "telemetry": true
+  },
+  {
+    "command": "utils-milestone-exit",
+    "spec": "utils/milestone_exit",
+    "description": "Check the exit criteria of a SoW milestone against named evidence, write milestones/<id>.md and record the sign-off",
+    "arguments": "<release-folder> <milestone-id>",
     "telemetry": true
   },
   {

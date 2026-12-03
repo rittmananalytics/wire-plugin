@@ -10,7 +10,7 @@ description: Skill for creating, altering, validating, auditing, and debugging S
 Before proceeding, append a one-line entry to `.wire/execution_log.md`:
 
 ```
-| YYYY-MM-DD HH:MM | skill | snowflake-semantic-views | activated | Snowflake semantic view work triggered this skill |
+| YYYY-MM-DD HH:MMZ | skill | snowflake-semantic-views | Snowflake semantic view work triggered this skill | <by> | <session> | n/a | n/a | n/a |
 ```
 
 ## Purpose

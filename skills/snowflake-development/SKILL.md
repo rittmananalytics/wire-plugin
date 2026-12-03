@@ -10,7 +10,7 @@ description: Proactive skill for working with Snowflake. Auto-activates when que
 Before proceeding, append a one-line entry to `.wire/execution_log.md`:
 
 ```
-| YYYY-MM-DD HH:MM | skill | snowflake-development | activated | Snowflake work triggered this skill |
+| YYYY-MM-DD HH:MMZ | skill | snowflake-development | Snowflake work triggered this skill | <by> | <session> | n/a | n/a | n/a |
 ```
 
 If `.wire/execution_log.md` does not exist, create it with the standard header first. If no `.wire/` directory exists in the current repo, skip this step.

@@ -1,0 +1,12 @@
+v1.3.0
+# looker-cli (looker-open-source/looker-cli), community supported, not a Google product.
+# Release v1.3.0, published 2026-11-12. Line 1 is the pin; the rest are comments.
+# SHA-256 of each release archive, as published in looker-cli_1.3.0_checksums.txt
+# on the release and matching the GitHub asset digests. Check a download with:
+#   grep looker-cli_1.3.0_<os>_<arch>.tar.gz pinned_version.txt | sed 's/^# //' | shasum -a 256 -c
+# 7d11d9dcc13766fc2c01199d0e57ad5fd1c2841e68ad1e991563a1c48634eafb  looker-cli_1.3.0_darwin_amd64.tar.gz
+# fbe9865e32afcfbd4a2467721d97522a48bc370273a1f27808caa0fb2f9b509a  looker-cli_1.3.0_darwin_arm64.tar.gz
+# 9b9f332f0039890d8837d38fa1f39cc34717e92c42da69f9d9d9f600726d9d9d  looker-cli_1.3.0_linux_amd64.tar.gz
+# 4e34fae5bbc03d24d376e72c30557ea185121066bac82645a7c01561acfdbcd2  looker-cli_1.3.0_linux_arm64.tar.gz
+# 06c9d6e0043f98f632dc13849a19e36a8c981010e2aa847b5c172654b8ff412d  looker-cli_1.3.0_windows_amd64.zip
+# dfcf1101554360c7a72bf05ed1f4870be01803d629e449a4e2cf8334a6f8b789  looker-cli_1.3.0_windows_arm64.zip

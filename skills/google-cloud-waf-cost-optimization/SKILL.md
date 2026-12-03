@@ -10,7 +10,7 @@ description: Generates cost optimization guidance for Google Cloud workloads bas
 Before proceeding, append a one-line entry to `.wire/execution_log.md`:
 
 ```
-| YYYY-MM-DD HH:MM | skill | google-cloud-waf-cost-optimization | activated | Google Cloud cost-optimization review triggered this skill |
+| YYYY-MM-DD HH:MMZ | skill | google-cloud-waf-cost-optimization | Google Cloud cost-optimization review triggered this skill | <by> | <session> | n/a | n/a | n/a |
 ```
 
 If `.wire/execution_log.md` does not exist, create it with the standard header first (see `specs/utils/execution_log.md`). If no `.wire/` directory exists in the current repo, skip this step.

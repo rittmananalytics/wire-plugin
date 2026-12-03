@@ -53,7 +53,7 @@ instead of `release.sh`, so it has its own explicit test-suite step — don't sk
 Before proceeding, append a one-line entry to `.wire/execution_log.md`:
 
 ```
-| YYYY-MM-DD HH:MM | skill | wire-release | activated | Wire release process triggered |
+| YYYY-MM-DD HH:MMZ | skill | wire-release | Wire release process triggered | <by> | <session> | n/a | n/a | n/a |
 ```
 
 If `.wire/execution_log.md` does not exist, create it with the standard header. If no `.wire/`

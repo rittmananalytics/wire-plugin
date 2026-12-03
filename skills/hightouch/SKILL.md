@@ -10,7 +10,7 @@ description: Skill for auditing, migrating, and working with Hightouch reverse E
 Before proceeding, append a one-line entry to `.wire/execution_log.md`:
 
 ```
-| YYYY-MM-DD HH:MM | skill | hightouch | activated | Hightouch reverse ETL work triggered this skill |
+| YYYY-MM-DD HH:MMZ | skill | hightouch | Hightouch reverse ETL work triggered this skill | <by> | <session> | n/a | n/a | n/a |
 ```
 
 ## Purpose

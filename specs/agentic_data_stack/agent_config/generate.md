@@ -76,7 +76,7 @@ description: Self-service agentic data stack for [client] — answers business q
 
 Append to `.wire/execution_log.md`:
 ```
-| YYYY-MM-DD HH:MM | skill | agentic-data-stack | activated | [question summary] |
+| YYYY-MM-DD HH:MMZ | skill | agentic-data-stack | [question summary] | [by] | [session] | n/a | n/a | n/a |
 ```
 
 ## Purpose

@@ -66,6 +66,23 @@ Where the new page is better served as an interactive app than a dashboard grid 
 
 Where AI agents will query the warehouse, the optional `agents_schema` artifact runs after the dashboards pass validation and publishes the platform's metadata into the warehouse's `AGENTS` schema through dbt Labs' [Agents Schema](../advanced/agents-schema): the dbt manifest and the LookML already in the repository, with this release's dashboards, and skills including a completed warehouse guide. This release type builds no dbt project or semantic layer, so the plan reads the existing ones; a repository holding only LookML gets a Looker-only plan. Run `/wire:agents_schema-generate <release>`, then `-validate` and `-review`.
 
+## Optional: save Looker UI dashboards as JSON
+
+A dashboard built or edited in the Looker UI has no copy in git. `/wire:dashboards-generate <release> --from-looker <dashboard_id>` saves it to the client repo as `dashboards/<model>/<slug>.dashboard.json`, so it can be reviewed in a pull request, compared between releases and loaded into another folder.
+
+| Step | What happens |
+|---|---|
+| Save | [looker-cli](https://github.com/looker-open-source/looker-cli) exports the dashboard. Wire removes ids, timestamps, view counts, user names, alerts and schedules, and sorts the file, so a diff shows only real changes. Tile queries, table calculations, filters and layout are kept. |
+| Check | `/wire:dashboards-validate` checks that every tile's fields exist in the explore, and runs each tile's query once. It keeps row counts, not rows. |
+| Load | `--import-to <folder_id>` creates the dashboard in a named folder. Wire shows the plan first and runs it only after you confirm. If the folder already holds a dashboard with the same title, Wire asks whether to overwrite it, use another folder or change the title. It never deletes a dashboard. |
+
+Notes:
+
+- looker-cli is community supported, not a Google product. Wire pins v1.3.0 and its release checksums in `wire/looker_cli/pinned_version.txt`; `wire doctor` reports the version you have.
+- looker-cli signs in on its own: `looker-cli session login --oauth` on Looker 26.10 and later, or `LOOKERSDK_CLIENT_ID` and `LOOKERSDK_CLIENT_SECRET` in your shell. Wire never asks for or stores a key.
+- Whether an import into a folder that already holds the dashboard updates it or makes a copy is not yet checked on a live instance. Until it is, treat every import as making a new dashboard.
+- Wire never uses `looker-cli project file create` or `update`; LookML changes go through a pull request. The Looker MCP is still used for reading and querying.
+
 ## Business rules discovery (optional first phase)
 
 Before the design work begins, there is a question that is easy to skip and expensive to leave open: what do the numbers actually mean? New in 4.0, `/wire:business-rules-generate` runs before design and establishes this, one business domain at a time.

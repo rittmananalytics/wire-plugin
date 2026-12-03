@@ -167,6 +167,7 @@ for a single command. Modelled on the Unix `man` / `--help` convention.
 | `/wire:deployment-generate` | `<project-folder>` | Generate deployment artifacts |
 | `/wire:deployment-validate` | `<project-folder>` | Pre-deployment validation |
 | `/wire:deployment-review` | `<project-folder>` | Review deployment plan |
+| `/wire:deployment-run` | `<release-folder>` | Run the approved deployment plan step by step, gated on the deployment review, and record a result per step |
 
 ### ENABLEMENT
 
@@ -203,6 +204,7 @@ for a single command. Modelled on the Unix `man` / `--help` convention.
 | `/wire:utils-session-summary` | `<release-folder> [scope]` | Draft a Slack-shaped session summary from a release's execution log |
 | `/wire:utils-commit` | `<release-folder> <artifact> <action>` | Stage and commit generated or validated Wire artifacts to git |
 | `/wire:utils-pr-create` | `[release-folder]` | Create a Wire-aware GitHub pull request pre-populated from session artifacts |
+| `/wire:utils-milestone-exit` | `<release-folder> <milestone-id>` | Check the exit criteria of a SoW milestone against named evidence, write milestones/<id>.md and record the sign-off |
 | `/wire:utils-pipeline-status` | `<release-folder>` | Check configured pipeline tool connection status |
 | `/wire:utils-git-workflow` | `<release-folder> <artifact-id> <action>` | Ensure a branch-per-artifact exists and, on validate/review, commit and open or update its PR (composes utils-commit and utils-pr-create) |
 | `/wire:utils-ci-parity` | `<release-folder> [--repo <path-or-role>] [--branch <name>]` | Client CI parity gate: detect the client repo's CI system, replicate its locally-runnable checks against a branch before raising, report pass/fail per check |

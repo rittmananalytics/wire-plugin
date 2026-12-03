@@ -10,6 +10,7 @@ Wire checks a pull request in the client repository's CI, for every author: a pe
 | Check | What it reads | Fails on |
 |---|---|---|
 | Release records | Each release `status.md` and ticket record (`.wire/releases/<release>/iterations/<ticket>.md`) the pull request changes | A key written twice, or YAML that does not parse (`status_file.py`) |
+| Execution logs | Each execution log under `.wire/` the pull request changes (`execution_log.md`, `iterations/<ticket>.execution_log.md`) | A row with more or fewer cells than its table's header, a nine-column row with no Session, or a skill row not in the form `\| ts \| skill \| <skill-id> \| <trigger> \| <by> \| <session> \| n/a \| n/a \| n/a \|` (`status_file.py check-log`) |
 | Conventions | Each changed file in a convention domain, with the client's `.wire/conventions/<domain>.yml` as it is on the base branch when there is one, else Wire's | An `error` finding of `lint_conventions.py`. Warnings are listed for the reviewer |
 
 Only files the pull request adds or changes are checked. A problem already on the base branch does not fail a pull request:
@@ -20,7 +21,7 @@ Only files the pull request adds or changes are checked. A problem already on th
 | Changed | It is on a line the pull request added or changed. A finding with no line (a file name, a missing `final` CTE) is already on the base branch |
 | Renamed | It is on a changed line, or it has no line (the new name is the pull request's) |
 
-A key written twice in a release record fails when the pull request wrote either copy. Other findings are listed as warnings marked "already on the base branch".
+A key written twice in a release record fails when the pull request wrote either copy. In an execution log, only rows the pull request adds or changes fail; older rows with the wrong shape are listed as warnings, and `/wire:status-sync` repairs them. Other findings are listed as warnings marked "already on the base branch".
 
 A pull request that changes `.wire/conventions/` is checked against the base branch's rules, so it cannot loosen the rules it is checked against. The summary names the change for the reviewer.
 

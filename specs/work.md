@@ -80,7 +80,7 @@ Do **not** treat a request as an iteration when any of the following is true. St
 ### Step 0: Mode and claim
 
 1. Resolve the execution mode per `specs/utils/director_operating_model.md` (runtime, conversation, engagement). On Gemini CLI the mode is `manual`: `/wire:work` still opens the iteration, reads the release, proposes the plan and closes the iteration, but the consultant types the approved commands; record each as `typed`.
-2. Read `agents.coordinator_session` in the release's `status.md`. If another session holds a live claim (heartbeat within 30 minutes), warn and name the holder before continuing. Do not dispatch lanes from `/wire:work`; a ticket is one foreground piece of work.
+2. Read `agents.coordinator_session` in the release's `status.md`. If another session holds a live claim (heartbeat within 30 minutes), warn and name the holder before continuing. Do not dispatch lanes from `/wire:work`; a ticket is one foreground piece of work. **Ticket delivery:** a release with `delivery: tickets` holds no claim; skip this check and do not write one (`specs/utils/director_operating_model.md`, "The release claim", wire#455).
 3. Set `WIRE_INVOKED_BY=orchestrator` for every command this run invokes on the consultant's behalf, so the execution log's Session column and telemetry's `invoked_by` distinguish them from typed runs.
 
 ### Step 1: Resolve the release and open or resume the iteration
@@ -101,6 +101,8 @@ Do **not** treat a request as an iteration when any of the following is true. St
 - On the ticket branch, write only the ticket record (`iterations/<id>.md`), the ticket run log (`iterations/<id>.execution_log.md`) and the files the plan's commands produce. Do not write `status.md`, `execution_log.md`, `tickets.yaml` or `decisions.md` there; the `## Iterations` row and the opened log row go to the ticket run log and are added to the release record when the pull request merges (`specs/utils/ticket_delivery.md`, "One record per ticket"). This is what stops ticket branches clashing on the record files.
 
 ### Step 2: Read the release for what bears on the ticket
+
+**Start from the summary** (wire-hosted-agents#230). If `.wire/releases/<release>/summary.md` exists, read it first: release type, phase, artifact states, slices, open decisions, recent rulings, open tickets and the release context rules. Then open in full only the files the ticket needs: the sections, rules, decisions and designs that name the objects it touches. Check the summary's date against the last commit to `status.md`; if `status.md` is newer, say so and read `status.md` too. Without a summary, read as below.
 
 Read, in this order, and keep notes for Step 4:
 
@@ -160,6 +162,8 @@ Follow `specs/session/plan.md` with the ticket as the objective, and the notes f
 
 **Ticket delivery.** Every command step that makes or checks release documents or code carries `--slice <slice>` (`specs/utils/ticket_delivery.md`, "The `--slice` option"), and the plan covers the ticket's steps from the ticket map. Steps other tickets cover for the same slice (a requirements ticket for the whole release, a design ticket for four tables) are left out and named as such. Where the slice's design source is `modality_physical`, step 1 records the design from the Modality model (`/wire:data_model-generate <release> --slice <slice>`) instead of designing the table; where it is Wire's own, the plan designs the table and adds a `decision` step for the lead consultant to approve the design before the build. Name the branch and the release branch it is cut from.
 
+**Production steps** (wire#450). A step that runs the approved deployment plan, or any part of it (a production build, a production deploy, the post-deploy checks), is a `command` step: `/wire:deployment-run <release>`, with `--from-step <n>` for part of it. It is not an `external` step and it is not done by hand. A step only a person can do (a deploy that needs rights the agent does not hold, a grant) is a `human` step naming that person.
+
 Then state what the plan deliberately leaves out and why ("the ticket does not add a concept or change a grain, so the requirements and the data model are not redrafted; the lines this changes are patched at close and shown first"). A plan that omits a build or a test step for a code change must say why.
 
 Offer four answers: **Approve / Changes / Explain <step> / Cancel**. On Explain, give the consequence of skipping the step in the release's own terms (which objects would carry no citation, what the validate step would warn about, how many implementations would need to stay in step), not a general principle. On Approve, write the plan into the iteration file as **plan v1** with the approver's name and timestamp, and continue. On Cancel, record `state: cancelled` and stop.
@@ -181,6 +185,22 @@ Typical plan for a metric-and-tile ticket, so the shape is clear:
 
 ### Step 5: Run the approved plan
 
+**Production gate** (wire#450). Before the first step runs, decide whether the plan touches production. It does when any of these holds:
+
+- a step is `/wire:deployment-run`;
+- a step of Type `external`, `investigation` or `human` names a production target (a `prod` dbt target, a production dataset, schema, project or BI instance);
+- the ticket was written from the `production` ticket template (summary `<project>: production | <scope>`).
+
+If it does, run:
+
+```bash
+python3 <wire>/scripts/wire_gate.py production-ready <release-folder>
+```
+
+Exit 0: go on. Exit 5: the script prints `deployment review is <state>; production work waits for it`. Show the line, stop before any step runs, and ask. Record the ticket as waiting on the deployment review (`blocked: deployment review is <state>`) and name the command that holds it (`/wire:deployment-review <release>`). This applies to plain tickets too: the precondition gate does not run for a plain ticket, so this check is the only one. An approved plan does not replace it. The agent never overrides it; only a person may, through the precondition gate's recorded override.
+
+**Production QA findings** (R8). A QA finding on production after a deploy is logged against `/wire:deployment-run` with Result `changes_requested` (`specs/deployment/run.md`, "Production QA findings"), never as `/wire:deployment-review`.
+
 Run the steps in order. For each `command` step:
 
 1. Say, in one sentence, what the command will do and to which objects, before it runs.
@@ -190,7 +210,7 @@ Run the steps in order. For each `command` step:
 5. Each command writes its own execution-log row as it always does. In orchestrated mode `/wire:work` is the single writer and appends them from the command's report.
 6. **Ticket delivery.** The row goes to the ticket run log, `iterations/<id>.execution_log.md`, not to `execution_log.md`. After each action, write its result to `results:` in the ticket record's front matter, one value per action (`dbt: {generate: complete, validate: pass}`). A step done under a skill by direct edit, rather than by its command, records its result the same way, with the evidence in the step's Run row (`build 22 of 22`). Record the ticket's branch in the front matter (`branch:`) when the branch is cut. A blocker found during the run is written to `blocked:` with its reason, and cleared when it lifts.
 
-For `skill` steps: activate the skill, log the activation row (`skill | <identifier> | activated | iteration <id> step <n>`), and do the work under the skill's conventions with the plan's scope.
+For `skill` steps: activate the skill, log the activation row in the nine-cell form of `specs/utils/execution_log.md` (`| <time> | skill | <skill-id> | iteration <id> step <n> | <by> | <session> | n/a | n/a | n/a |`), and do the work under the skill's conventions with the plan's scope.
 
 For `human`, `external` and `decision` steps: do nothing but record that the step is waiting and on whom.
 
@@ -306,6 +326,17 @@ Added to `status.md` after `## Artifact Status Summary` if absent:
 ```
 
 One row per iteration, updated in place (this table is a summary, not a log; the log is `execution_log.md` and the iteration file).
+
+## Before the run ends: commit every file by name
+
+Every `/wire:work` run, whether it closes the iteration, stops to wait on a person, or stops on a failure, ends with nothing of its own left uncommitted (R9, wire-hosted-agents#235):
+
+1. Run `git status --porcelain`. List every file the run created or changed: the ticket record and run log, the files the plan's commands produced, evidence files, document patches.
+2. Stage them by name (`git add <path> <path> ...`). Never `git add -A`, `git add .` or a whole folder: a broad add sweeps up another session's half-written files.
+3. Commit with a message that names the ticket and the step, and a body that lists the files committed, one per line.
+4. A changed file that is not this run's (another ticket's, a person's edit, a scratch file) is not committed. Name it in the report.
+
+A harness that sweeps up uncommitted files after the run is a fallback, not the route. A sweep commit means this step was missed.
 
 ## Output
 

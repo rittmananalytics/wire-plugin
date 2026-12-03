@@ -12,7 +12,7 @@ triggers:
 Append a one-line entry to `.wire/execution_log.md` (or the active release's log, matching Engagement Context's own convention):
 
 ```
-| YYYY-MM-DD HH:MM | skill | fathom-sync | activated | Checked for new Fathom calls |
+| YYYY-MM-DD HH:MMZ | skill | fathom-sync | Checked for new Fathom calls | <by> | <session> | n/a | n/a | n/a |
 ```
 
 ## When This Skill Activates

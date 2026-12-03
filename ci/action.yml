@@ -1,8 +1,9 @@
 name: Wire checks
 description: >
   Wire's checks on a pull request: the release records it changes
-  (status_file.py) and the naming and style conventions of the files it
-  changes (lint_conventions.py). No AI call. Fails only on files the pull
+  (status_file.py), the rows it adds to execution logs (status_file.py
+  check-log) and the naming and style conventions of the files it changes
+  (lint_conventions.py). No AI call. Fails only on files the pull
   request adds or changes.
 inputs:
   base:

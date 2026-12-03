@@ -83,7 +83,7 @@ tickets:
   - key: CUS-8
     title: Build Organisation
     url: https://linear.app/example/issue/CUS-8
-    kind: build                 # requirements | business_rules | design | build | test | review | plain
+    kind: build                 # requirements | business_rules | design | build | test | review | milestone_exit | plain
     slices: [core.organisation]
     steps: [dbt, data_quality]  # Wire artifact ids; "<artifact>.review" for a review step
     blocked_by: [CUS-6]         # the tracker's links, as read
@@ -99,8 +99,9 @@ Rules:
    ticket).
 3. A step is a Wire artifact id from the release type's graph, or for a
    `custom` release an artifact key from `status.md`. `<artifact>.review`
-   names that artifact's review step only. A step the graph does not know is
-   an import error, not a guess.
+   names that artifact's review step only. `milestone_exit` is the one step
+   outside the graph. Any other step the graph does not know is an import
+   error, not a guess.
 4. A ticket with no steps is **plain work**. It is tracked in the map and has a
    ticket record, but no Wire command runs for it and it has no cell in the
    status table. The record says so.
@@ -144,7 +145,14 @@ built yet; a Linear release that shares its project uses a label.
 | `build` | From the slice kind, below |
 | `test` | `data_quality` (or `uat` when the ticket says so) |
 | `review` | `<artifact>.review`, named from the ticket text. Never guessed |
+| `milestone_exit` | `milestone_exit`: runs `/wire:utils-milestone-exit <release> <milestone-id>` (`specs/utils/milestone_exit.md`) |
 | `plain` | None |
+
+A `milestone_exit` ticket is not plain work, and `milestone_exit` is not a
+release-type artifact: it has no column in the status table and no
+dependencies in the graph. It waits on the tickets its tracker links name.
+Before wire#452 these tickets were plain work and logged their sign-off as a
+`/wire:work` row.
 
 ## Slice kinds and their recipes
 
@@ -371,26 +379,49 @@ the shared record files.
    `ran 2026-10-17 14:28Z`), as is every time in a ticket run log
    (`specs/utils/execution_log.md`, "Time zones"); a time a ticket log wrote
    without a zone before 4.4.3 is copied as written, never converted.
-   Rows are added in the order the ticket ran them; a row already rolled up is
-   not added again.
+   The Detail after that prefix is the ticket row's Detail in full, with `|`
+   replaced by `/`; it is never cut (wire#448).
+   Rows are added in the order the ticket ran them. A row is skipped only
+   when the release log already holds the same ticket, original run time,
+   command, result and original Detail (first 80 characters); two rows from
+   the same minute with the same command and result are both added
+   (wire#447). The script prints `rolled up <n> of <m> ticket rows (<k>
+   already present)` on standard error; the roll-up shows it and checks the
+   numbers add up.
 1a. Records each review result that came from the ticket's merged pull
    request rather than a review command with
    `ticket_delivery.py pr-review` (`specs/utils/status_sync.md` Step 4g,
    "Review results recorded from a pull request"): By is the approver from
    the pull request review, Detail `recorded from PR #<n> approved by
    <name>`, Session what ran the roll-up, and `status.md` gets `reviewed_by`
-   and `review_pr` on the artifact. A pull request merged with no approving
-   review records no review result.
+   and `review_pr` on the artifact, and a `review_events` entry per review
+   with the reviewer's comment, its URL and, for a review an assistant wrote
+   from a person's account, `via` (wire#454). A pull request merged with no
+   approving review records no review result.
 2. Copies the ticket's decisions to `decisions.md`, next ids in sequence.
-3. Rewrites the `## Slices` table and the `## Iterations` row.
+3. Rewrites the `## Slices` table and the `## Iterations` row, sets
+   `current_phase` from `ticket_delivery.py phase <release>` and replaces the
+   Artifact Status Summary table with `ticket_delivery.py artifact-summary
+   <release> --markdown` (status-sync Step 4i, wire#453).
 4. Proposes `artifacts.<id>` changes for steps now complete for the release.
 5. Proposes the results a merged ticket's evidence shows and its record does
    not hold (Step 4h).
 6. Writes nothing until the consultant confirms (status-sync's contract).
+7. After the confirmed writes, runs `ticket_delivery.py summary <release>`,
+   which rewrites `summary.md` in the release folder: the short view of the
+   release each ticket session reads first (wire-hosted-agents#230).
 
 The Wire session stays the single writer of the release record
 (`specs/utils/director_operating_model.md`). On the ticket branch it writes
 the ticket's own files; on the release branch it writes the release record.
+
+**No release claim** (wire#455). A release with `delivery: tickets`
+coordinates through the tracker and holds no claim:
+`agents.coordinator_session` stays `null`, and no ticket session claims,
+joins or takes over the release. The runnable set still decides what can
+start, and the roll-up on the release branch is the single writer of the
+release record (`specs/utils/director_operating_model.md`, "The release
+claim").
 
 ## Where a slice's table design comes from
 

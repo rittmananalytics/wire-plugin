@@ -196,6 +196,21 @@ the value exists and is never produced.
    its state. Without this, generated business rules, or a semantic layer that
    tickets cover, show as `not applicable` (wire#297, 4.2.6).
 
+## The deployment run step
+
+`deployment` has a fourth step, `run` (`specs/deployment/run.md`, wire#450),
+which carries out the approved plan against production. It depends on one
+thing: `deployment.review` `approved`. It is not in the release-type graphs,
+because the release-type schema has no per-step lists, and it does not change
+this procedure's states: `deployment` is `complete` here once its review is
+approved, as before.
+
+The run is a production change, which is always a person's decision, so it is
+never `runnable` and never dispatched as a lane. `/wire:deployment-run` gates
+itself with `python3 <wire>/scripts/wire_gate.py production-ready <release>`
+(exit 0 when `deployment.review` is `approved`, exit 5 otherwise), and so does
+`/wire:work` before any plan step with a production target.
+
 ## Releases built from tickets
 
 When `status.md` has `delivery: tickets` (`specs/utils/ticket_delivery.md`),

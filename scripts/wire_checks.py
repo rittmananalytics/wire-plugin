@@ -2,13 +2,20 @@
 """wire_checks.py: Wire's checks on one pull request, for CI (wire-hosted-agents
 phase B, step 5 of the pods ticket flow).
 
-A plain script, no AI call, no cloud call. It runs the two deterministic
-checks Wire already has over the files a pull request adds or changes, and
-nothing else, so a pull request never fails on a file it did not touch:
+A plain script, no AI call, no cloud call. It runs the deterministic checks
+Wire already has over the files a pull request adds or changes, and nothing
+else, so a pull request never fails on a file it did not touch:
 
   records       status_file.py on each changed release status.md and ticket
                 record (.wire/releases/<release>/iterations/<ticket>.md):
                 a key written twice, or YAML that does not parse.
+  logs          status_file.py's log-shape check on each changed execution
+                log under .wire/ (execution_log.md and
+                iterations/<ticket>.execution_log.md): a row whose cell count
+                differs from its header, a nine-column row with no Session, a
+                skill row not in the form
+                | ts | skill | <skill-id> | <trigger> | <by> | <session> | n/a | n/a | n/a |
+                (wire#446). Only rows the pull request adds or changes fail.
   conventions   lint_conventions.py on each changed file that belongs to a
                 domain (dbt, dbtcharts, lookml, cube, airflow, data_apps),
                 with the client's .wire/conventions/<domain>.yml as it is on
@@ -49,8 +56,8 @@ The changed files are those between the merge base of --base and HEAD.
 --summary appends a Markdown report (GitHub: $GITHUB_STEP_SUMMARY).
 --annotations prints GitHub ::error and ::warning lines for each finding.
 
-Exit 0 when nothing fails, 1 when a record problem or a convention error is
-found in a changed file, 2 on a usage error or when git cannot give the
+Exit 0 when nothing fails, 1 when a record problem, a log row problem or a
+convention error is found in a changed file, 2 on a usage error or when git cannot give the
 changed files. Stdlib plus PyYAML (which both checks need).
 """
 
@@ -201,6 +208,24 @@ def is_record(rel):
     return p.parent.name == "iterations" and not p.name.endswith(".execution_log.md")
 
 
+def is_log(rel):
+    """An execution log under .wire/: a release's execution_log.md, a ticket's
+    iterations/<ticket>.execution_log.md, or the engagement root's."""
+    p = Path(rel)
+    return bool(p.parts) and p.parts[0] == ".wire" and p.name.endswith("execution_log.md")
+
+
+def check_logs(repo, files):
+    sys.path.insert(0, str(HERE))
+    import status_file  # noqa: E402
+
+    problems = []
+    for rel in files:
+        for p in status_file.check_log_text(Path(repo, rel).read_text(encoding="utf-8", errors="replace"), rel):
+            problems.append({"file": rel, "line": p["line"], "message": p["message"]})
+    return problems
+
+
 def convention_for(repo, domain, merge_base=None, workdir=None):
     """(path, client?) of the convention a domain is linted with: the client's
     .wire/conventions/<domain>.yml as it is at merge_base (so a pull request
@@ -250,13 +275,14 @@ def run_checks(repo, base):
     merge_base = merge_base_of(repo, base)
     files = changed_files(repo, merge_base)
     records = [f for f in files if is_record(f)]
+    logs = [f for f in files if is_log(f)]
     apps_paths = data_apps_paths(repo)
     linted = {}
     for rel in files:
         d = domain_of(repo, rel, apps_paths)
         if d:
             linted.setdefault(d, []).append(rel)
-    lines = {rel: changed_lines(repo, merge_base, rel) for rel, st in files.items() if st != "A" and (rel in records or any(rel in v for v in linted.values()))}
+    lines = {rel: changed_lines(repo, merge_base, rel) for rel, st in files.items() if st != "A" and (rel in records or rel in logs or any(rel in v for v in linted.values()))}
 
     problems, pre_existing = [], []
     for p in check_records(repo, records):
@@ -264,6 +290,11 @@ def run_checks(repo, base):
         # A key written twice is the pull request's when it wrote either copy.
         ours = counts(p, files[p["file"]], changed) or (p.get("first") in changed)
         (problems if ours else pre_existing).append(p)
+
+    log_problems, old_log_rows = [], []
+    for p in check_logs(repo, logs):
+        # A row counts when the pull request added or changed it.
+        (log_problems if counts(p, files[p["file"]], lines.get(p["file"], set())) else old_log_rows).append(p)
 
     findings, conventions = [], {}
     with tempfile.TemporaryDirectory(prefix="wire-checks-") as workdir:
@@ -278,6 +309,9 @@ def run_checks(repo, base):
     for p in pre_existing:
         findings.append({"rule": "release_record", "severity": "warning", "file": p["file"], "line": p.get("line"),
                          "message": p["message"], "pre_existing": True})
+    for p in old_log_rows:
+        findings.append({"rule": "execution_log", "severity": "warning", "file": p["file"], "line": p["line"],
+                         "message": p["message"], "pre_existing": True})
     errors = [f for f in findings if f["severity"] == "error"]
     return {
         "check": CHECK_NAME,
@@ -289,16 +323,19 @@ def run_checks(repo, base):
         "conventions": conventions,
         "conventions_changed": [f for f in files if f.startswith(".wire/conventions/")],
         "record_problems": problems,
+        "logs_checked": logs,
+        "log_problems": log_problems,
         "findings": findings,
-        "errors": len(errors) + len(problems),
+        "errors": len(errors) + len(problems) + len(log_problems),
         "warnings": len(findings) - len(errors),
-        "result": "fail" if errors or problems else "pass",
+        "result": "fail" if errors or problems or log_problems else "pass",
     }
 
 
 def markdown(report):
     lines = [f"## {CHECK_NAME}: {'failed' if report['result'] == 'fail' else 'passed'}", ""]
-    lines.append(f"{report['changed_files']} changed file(s). {len(report['records_checked'])} release record(s) checked. "
+    lines.append(f"{report['changed_files']} changed file(s). {len(report['records_checked'])} release record(s) and "
+                 f"{len(report.get('logs_checked', []))} execution log(s) checked. "
                  + (", ".join(f"{len(v)} {d} file(s) ({report['conventions'][d]} conventions)" for d, v in report["linted"].items())
                     or "No file in a convention domain.") )
     if report.get("conventions_changed"):
@@ -307,11 +344,15 @@ def markdown(report):
     if report["record_problems"]:
         lines += ["", "### Release records", "", "| File | Line | Problem |", "|---|---|---|"]
         lines += [f"| {p['file']} | {p.get('line') or ''} | {p['message']} |" for p in report["record_problems"]]
+    if report.get("log_problems"):
+        lines += ["", "### Execution logs", "", "| File | Line | Problem |", "|---|---|---|"]
+        lines += [f"| {p['file']} | {p['line']} | {p['message'].replace('|', '/')} |" for p in report["log_problems"]]
     if report["findings"]:
         lines += ["", "### Conventions", "", "| Severity | Rule | File | Line | Finding |", "|---|---|---|---|---|"]
         for f in sorted(report["findings"], key=lambda f: (f["severity"] != "error", f["file"], f.get("line") or 0)):
             note = " (already on the base branch)" if f.get("pre_existing") else ""
-            lines.append(f"| {f['severity']} | {f['rule']} | {f['file']} | {f.get('line') or ''} | {f['message']}{note} |")
+            lines.append(f"| {f['severity']} | {f['rule']} | {f['file']} | {f.get('line') or ''} | "
+                         f"{f['message'].replace('|', '/')}{note} |")
     lines += ["", "Errors fail the check. Warnings are for the reviewer."]
     return "\n".join(lines) + "\n"
 
@@ -320,6 +361,8 @@ def annotations(report):
     out = []
     for p in report["record_problems"]:
         out.append(f"::error file={p['file']},line={p.get('line') or 1}::{p['message']}")
+    for p in report.get("log_problems", []):
+        out.append(f"::error file={p['file']},line={p['line']}::[execution_log] {p['message']}")
     for f in report["findings"]:
         level = "error" if f["severity"] == "error" else "warning"
         out.append(f"::{level} file={f['file']},line={f.get('line') or 1}::[{f['rule']}] {f['message']}")

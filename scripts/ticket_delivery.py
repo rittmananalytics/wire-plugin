@@ -26,6 +26,13 @@ right answer, so the Wire session does not work them out by hand:
                 recorded from a merged pull request's approval: By the
                 approver, Detail `recorded from PR #<n> approved by <name>`
                 (4.4.3)
+  phase         the release's current phase: the first phase holding a
+                required, in-scope artifact not yet done; `complete` when
+                none (wire#453)
+  artifact-summary  the Artifact Status Summary table from front matter,
+                `not_applicable` as N/A (wire#453)
+  summary       writes `summary.md` in the release folder, under 150 lines:
+                what a ticket run reads first (hosted#230)
 
 Judgement stays with the Wire session and the consultant: the kind of a
 ticket and its slice when the design model has no link for it. Those arrive
@@ -33,7 +40,8 @@ here as inputs, marked as proposals, and the output says which need checking.
 
 Reads and prints JSON. Writes nothing except `merge-log --write`, which
 appends to the release's execution_log.md and is run by the Wire session after
-the consultant confirms. `progress` runs read-only git commands. Stdlib plus
+the consultant confirms, and `summary`, which writes the release's
+`summary.md` (a derived file, rewritten whole at each roll-up). `progress` runs read-only git commands. Stdlib plus
 PyYAML.
 
 Usage:
@@ -45,8 +53,12 @@ Usage:
     python3 ticket_delivery.py design-source <release-dir> [--slice <slice>]
     python3 ticket_delivery.py scope <release-dir> <request.json>
     python3 ticket_delivery.py progress <release-dir> <ticket> [--base <branch>]
+    python3 ticket_delivery.py phase <release-dir>
+    python3 ticket_delivery.py artifact-summary <release-dir> [--markdown]
+    python3 ticket_delivery.py summary <release-dir> [--now "YYYY-MM-DD HH:MMZ"]
     python3 ticket_delivery.py pr-review <ticket> <artifact> <pr.json> --session "<what ran the roll-up>"
-                                         [--names <names.json>] [--now "YYYY-MM-DD HH:MMZ"]
+                                         [--names <names.json>] [--assistant-prefix "[Grokbot for Mark]"]
+                                         [--now "YYYY-MM-DD HH:MMZ"]
 """
 
 import argparse
@@ -74,7 +86,13 @@ WHOLE_RELEASE = "whole_release"
 # Kinds and recipes (specs/utils/ticket_delivery.md, "Ticket kinds" and
 # "Slice kinds and their recipes")
 # ---------------------------------------------------------------------------
-TICKET_KINDS = ["requirements", "business_rules", "design", "build", "test", "review", "plain"]
+# `milestone_exit` (wire#452): a SoW milestone's exit, run by
+# /wire:utils-milestone-exit; its Wire step is `milestone_exit`. The step is
+# outside the release-type graph: it has no column in the status table and
+# no dependencies; a milestone exit ticket waits on the tickets its tracker
+# links name (specs/utils/ticket_delivery.md, "Ticket kinds").
+MILESTONE_STEP = "milestone_exit"
+TICKET_KINDS = ["requirements", "business_rules", "design", "build", "test", "review", "milestone_exit", "plain"]
 SLICE_KINDS = ["release", "source", "ingestion", "entity", "derived", "metric", "report",
                "dashboard", "layer", "deliverable", "batch", "app", "other"]
 
@@ -105,6 +123,7 @@ KIND_RECIPE = {
     "business_rules": ["business_rules"],
     "design": ["data_model"],
     "test": ["data_quality"],
+    "milestone_exit": ["milestone_exit"],
     "plain": [],
 }
 
@@ -300,9 +319,9 @@ def propose(payload):
             sk = t.get("slice_kind") or ("release" if slices == [WHOLE_RELEASE] else "other")
             slice_kinds = [sk] * len(slices)
             source = "proposed"
-            # Requirements and business rules cover the whole release by
-            # nature; nothing to check.
-            check = not (slices == [WHOLE_RELEASE] and kind in ("requirements", "business_rules"))
+            # Requirements, business rules and a milestone exit cover the
+            # whole release by nature; nothing to check.
+            check = not (slices == [WHOLE_RELEASE] and kind in ("requirements", "business_rules", "milestone_exit"))
         entries.append({
             "key": t["key"],
             "title": t.get("title", ""),
@@ -415,6 +434,8 @@ def cells(ticket_map, records):
     for t, rec in _live_tickets(ticket_map, records):
         for sl in t.get("slices") or []:
             for st in t.get("steps") or []:
+                if st == MILESTONE_STEP:
+                    continue  # no column in the status table
                 cover.setdefault(sl, {}).setdefault(step_artifact(st), []).append((t["key"], st, rec))
     out = {}
     for sl, arts in cover.items():
@@ -499,7 +520,8 @@ def runnable(ticket_map, records, graph, release_artifacts=None, rulings=None):
     for t, _ in _live_tickets(ticket_map, records):
         for sl in t.get("slices") or []:
             for st in t.get("steps") or []:
-                owners.setdefault((sl, step_artifact(st)), set()).add(t["key"])
+                if st != MILESTONE_STEP:
+                    owners.setdefault((sl, step_artifact(st)), set()).add(t["key"])
 
     def upstream(sl):
         return list((slices.get(sl) or {}).get("depends_on") or [])
@@ -576,9 +598,35 @@ def runnable(ticket_map, records, graph, release_artifacts=None, rulings=None):
         actual = str((release_artifacts.get(dep) or {}).get(action, "not_started")).lower()
         return actual == outcome, set(), f"release {dep}.{action} required {outcome}, was {actual}"
 
+    def linked_done(k):
+        """A ticket a tracker link names is done when merged or closed, or
+        when every cell it covers is complete."""
+        r = records.get(k, {})
+        if r.get("merged") or r.get("state") == "closed":
+            return True
+        return any(k in keys for keys in owners.values()) and ticket_done(k)
+
     results, links = [], []
     for t, rec in _live_tickets(ticket_map, records):
         key = t["key"]
+        if MILESTONE_STEP in (t.get("steps") or []):
+            # Outside the graph: waits only on the tickets its tracker links name.
+            if rec.get("merged") and result_done(rec.get("results"), MILESTONE_STEP):
+                results.append({"ticket": key, "state": "done"})
+                continue
+            waits = sorted((k for k in t.get("blocked_by") or [] if not linked_done(k)), key=_key_order)
+            if rec.get("blocked"):
+                item = {"ticket": key, "state": "blocked", "reason": rec["blocked"]}
+            elif rec.get("state") in ACTIVE_STATES:
+                item = {"ticket": key, "state": "in_progress"}
+            elif waits:
+                item = {"ticket": key, "state": "waiting"}
+            else:
+                item = {"ticket": key, "state": "can_start"}
+            if waits:
+                item["waits_on"] = waits
+            results.append(item)
+            continue
         own = {(sl, step_artifact(st)) for sl in t.get("slices") or [] for st in t.get("steps") or []}
         if not own:
             results.append({"ticket": key, "state": "plain"})
@@ -662,6 +710,67 @@ def _rows(text):
     return out
 
 
+# How much of the original Detail identifies a row already rolled up
+# (wire#447). Rows rolled up before wire#448 were cut short and end in `…`;
+# for those only the part that survived is compared.
+DETAIL_KEY = 80
+
+
+def _detail_key(text):
+    """The part of an original Detail that identifies a row: `|` and the em
+    dash older roll-ups wrote for it read as `/`, at most DETAIL_KEY
+    characters."""
+    return text.replace("|", "/").replace("\u2014", "/").strip()[:DETAIL_KEY]
+
+
+def _already_rolled(key, truncated, seen):
+    """Whether a ticket row (time, command, result, detail key) is already in
+    the release log. A truncated release row matches on the part it kept."""
+    if key in seen:
+        return True
+    time_, cmd, res, detail = key
+    for stem in truncated.get((time_, cmd, res), []):
+        if detail.startswith(stem):
+            return True
+    return False
+
+
+def merge_log_counts(release_log, ticket_log, ticket, now):
+    """`merge_log`, plus the counts for the stderr line: (rows, ticket rows
+    read, ticket rows already present)."""
+    existing = _rows(release_log)
+    last = existing[-1][0] if existing else None
+    stamp = log_time.not_before(last, now) if last else now
+    seen = set()
+    truncated = {}
+    for r in existing:
+        detail = r[3] if len(r) > 3 else ""
+        m = re.match(rf"^ticket {re.escape(ticket)}, ran (\S+ \S+): ?(.*)$", detail)
+        if not m:
+            continue
+        original = m.group(2)
+        if original.endswith("\u2026"):
+            truncated.setdefault((m.group(1), r[1], r[2]), []).append(_detail_key(original[:-1]))
+        else:
+            seen.add((m.group(1), r[1], r[2], _detail_key(original)))
+    ticket_rows = sorted(enumerate(_rows(ticket_log)), key=lambda p: (p[1][0], p[0]))
+    out = []
+    present = 0
+    for _, r in ticket_rows:
+        original = r[3] if len(r) > 3 else ""
+        # Only rows already in the release log are skipped: two rows of the
+        # ticket log with the same time, command and result are both added.
+        if _already_rolled((r[0], r[1], r[2], _detail_key(original)), truncated, seen):
+            present += 1
+            continue
+        detail = f"ticket {ticket}, ran {r[0]}: {original}".replace("|", "/")
+        cells_ = [stamp, r[1], r[2], detail] + r[4:]
+        while len(cells_) < 9:
+            cells_.append("n/a" if len(cells_) >= 6 else "unknown")
+        out.append("| " + " | ".join(cells_) + " |")
+    return out, len(ticket_rows), present
+
+
 def merge_log(release_log, ticket_log, ticket, now):
     """Rows to append to the release execution_log.md.
 
@@ -673,31 +782,15 @@ def merge_log(release_log, ticket_log, ticket, now):
     (specs/utils/execution_log.md rules 1 and 6). The original time is copied
     as the ticket log wrote it: UTC with `Z`, or, for a row written before
     4.4.3, without a zone (never converted by guessing one). Rows are added
-    in the order the ticket ran them. A row already rolled up is not added
-    again.
+    in the order the ticket ran them.
+
+    Detail is copied in full, with `|` written as `/` (wire#448). A row is
+    skipped only when the release log already holds a row for the same
+    ticket with the same original time, command, result and original Detail
+    (its first 80 characters), so two rows that ran in the same minute with
+    the same command and result are both rolled up (wire#447).
     """
-    existing = _rows(release_log)
-    last = existing[-1][0] if existing else None
-    stamp = log_time.not_before(last, now) if last else now
-    seen = set()
-    for r in existing:
-        m = re.match(rf"^ticket {re.escape(ticket)}, ran (\S+ \S+): ", r[3] if len(r) > 3 else "")
-        if m:
-            seen.add((m.group(1), r[1], r[2]))
-    ticket_rows = sorted(enumerate(_rows(ticket_log)), key=lambda p: (p[1][0], p[0]))
-    out = []
-    for _, r in ticket_rows:
-        if (r[0], r[1], r[2]) in seen:
-            continue
-        seen.add((r[0], r[1], r[2]))
-        detail = f"ticket {ticket}, ran {r[0]}: {r[3] if len(r) > 3 else ''}".replace("|", "—")
-        if len(detail) > 120:
-            detail = detail[:119] + "…"
-        cells_ = [stamp, r[1], r[2], detail] + r[4:]
-        while len(cells_) < 9:
-            cells_.append("n/a" if len(cells_) >= 6 else "unknown")
-        out.append("| " + " | ".join(cells_) + " |")
-    return out
+    return merge_log_counts(release_log, ticket_log, ticket, now)[0]
 
 
 # ---------------------------------------------------------------------------
@@ -711,50 +804,137 @@ def _iso_to_log(text):
     return log_time.format_utc(value)
 
 
-def pr_review(artifact, ticket, pr, session, now, names=None):
+# Assistant prefixes (wire#454, hosted#233): a review written by an assistant
+# from a person's account starts with one. Governance lists them as
+# `settings.assistant_prefixes`; the hosted agents pass them in.
+DEFAULT_ASSISTANT_PREFIXES = ("[Grokbot for Mark]",)
+REVIEW_OUTCOMES = {"APPROVED": "approved", "CHANGES_REQUESTED": "changes_requested", "COMMENTED": "commented"}
+COMMENT_LIMIT = 500
+
+
+def _matched_prefix(body, prefixes):
+    text = (body or "").lstrip()
+    for prefix in prefixes or ():
+        if prefix and text.startswith(prefix):
+            return prefix
+    return None
+
+
+def review_attribution(body, prefixes=DEFAULT_ASSISTANT_PREFIXES):
+    """The assistant a review body names by its prefix (`[Grokbot for Mark]`
+    gives `Grokbot for Mark`), or None."""
+    prefix = _matched_prefix(body, prefixes)
+    return prefix.strip().strip("[]").strip() if prefix else None
+
+
+def by_cell(actor, via=None):
+    """The log's By cell: the person, or the assistant on the person's
+    account."""
+    return f"{via} ({actor}'s account)" if via else actor
+
+
+def _review_evidence(review, pr_url):
+    if review.get("url"):
+        return review["url"]
+    rid = review.get("databaseId") or review.get("id")
+    if pr_url and rid and str(rid).isdigit():
+        return f"{pr_url}#pullrequestreview-{rid}"
+    return pr_url
+
+
+def review_events(pr, names=None, prefixes=DEFAULT_ASSISTANT_PREFIXES, kind="internal"):
+    """One `review_events` entry per review read (approved, changes requested
+    or commented), in the order they were submitted
+    (specs/utils/status_sync.md Step 4g item 5): actor (the account's
+    person), `via` (only when the body starts with an assistant prefix),
+    date, kind, evidence (the review URL), comment (the body with the prefix
+    removed, cut at 500 characters; "" when there is none) and outcome.
+    Leaving out an entry already in the list (same evidence) is the
+    writer's step."""
+    names = names or {}
+    out = []
+    reviews = sorted((r for r in pr.get("reviews") or [] if str(r.get("state", "")).upper() in REVIEW_OUTCOMES),
+                     key=lambda r: str(r.get("submittedAt", "")))
+    for r in reviews:
+        login = (r.get("author") or {}).get("login") or "unknown"
+        event = {"actor": names.get(login, login)}
+        via = review_attribution(r.get("body"), prefixes)
+        if via:
+            event["via"] = via
+        event["date"] = _iso_to_log(r["submittedAt"])[:10] if r.get("submittedAt") else None
+        event["kind"] = kind
+        evidence = _review_evidence(r, pr.get("url"))
+        if evidence:
+            event["evidence"] = evidence
+        body = (r.get("body") or "").strip()
+        prefix = _matched_prefix(body, prefixes)
+        if prefix:
+            body = body[len(prefix):].strip()
+        event["comment"] = body[:COMMENT_LIMIT]
+        event["outcome"] = REVIEW_OUTCOMES[str(r["state"]).upper()]
+        out.append(event)
+    return out
+
+
+def pr_review(artifact, ticket, pr, session, now, names=None, prefixes=DEFAULT_ASSISTANT_PREFIXES):
     """The execution-log row and status.md fields for a review result taken
     from a merged pull request's approval, not from a review command run
     (specs/utils/status_sync.md Step 4g).
 
     `pr`: `gh pr view <n> --json number,url,reviews` output:
-        {number, url, reviews: [{author: {login}, state, submittedAt}]}
+        {number, url, reviews: [{author: {login}, state, submittedAt, body}]}
     `session`: what ran the roll-up (`orchestrator [<id>]`, a lane label,
         `typed` only when a person typed the roll-up). Never defaulted.
     `names`: {login: "Full Name"}; a login without a name is written as is.
+    `prefixes`: assistant prefixes (wire#454); a review body starting with
+        one was written by that assistant from the account's owner.
 
     By is the approver; Detail starts `recorded from PR #<n> approved by
-    <name>`. With no approving review, nothing is recorded: the review is
-    still owed, and the result says which command holds it.
+    <name>`. When the approval carries an assistant prefix, By reads
+    `<assistant> (<name>'s account)`. `review_events` holds every approving
+    and changes-requested review with its comment and evidence. With no
+    approving review, no result is recorded: the review is still owed, and
+    the result says which command holds it.
     """
     names = names or {}
+    events = review_events(pr, names, prefixes)
     approvals = sorted(
         (r for r in pr.get("reviews") or [] if str(r.get("state", "")).upper() == "APPROVED"),
         key=lambda r: str(r.get("submittedAt", "")))
     number, url = pr.get("number"), pr.get("url")
     if not approvals:
-        return {"recorded": False, "ticket": ticket, "artifact": artifact,
-                "reason": f"PR #{number} merged with no approving review",
-                "next": f"/wire:{artifact}-review"}
-    approvers = []
+        out = {"recorded": False, "ticket": ticket, "artifact": artifact,
+               "reason": f"PR #{number} merged with no approving review",
+               "next": f"/wire:{artifact}-review"}
+        if events:
+            out["review_events"] = events  # a changes-requested review is still evidence
+        return out
+
+    def who_of(r):
+        login = (r.get("author") or {}).get("login") or "unknown"
+        return by_cell(names.get(login, login), review_attribution(r.get("body"), prefixes))
+    approvers, people = [], []
     for r in approvals:
         login = (r.get("author") or {}).get("login") or "unknown"
-        name = names.get(login, login)
-        if name not in approvers:
-            approvers.append(name)
+        if who_of(r) not in approvers:
+            approvers.append(who_of(r))
+        if names.get(login, login) not in people:
+            people.append(names.get(login, login))
     last = approvals[-1]
-    by = names.get((last.get("author") or {}).get("login"), (last.get("author") or {}).get("login") or "unknown")
+    by = who_of(last)
     approved_at = _iso_to_log(last["submittedAt"]) if last.get("submittedAt") else None
     who = " and ".join(approvers)
     detail = f"recorded from PR #{number} approved by {who} (ticket {ticket}"
     detail += f", approved {approved_at})" if approved_at else ")"
-    detail = detail.replace("|", "—")
-    row = "| " + " | ".join([now, f"/wire:{artifact}-review", "approved", detail, by,
+    detail = detail.replace("|", "/")
+    row = "| " + " | ".join([now, f"/wire:{artifact}-review", "approved", detail, by.replace("|", "/"),
                              session or "unknown", "n/a", "n/a", "n/a"]) + " |"
     return {
         "recorded": True,
         "row": row,
-        "status": {"review": "approved", "reviewed_by": ", ".join(approvers),
+        "status": {"review": "approved", "reviewed_by": ", ".join(people),
                    "reviewed_date": (approved_at or now)[:10], "review_pr": url},
+        "review_events": events,
     }
 
 
@@ -1315,6 +1495,295 @@ def unplaced(tracker_tickets, markers):
     return out
 
 
+# ---------------------------------------------------------------------------
+# phase and artifact-summary: current_phase and the Artifact Status Summary
+# table, from front matter (wire#453)
+# ---------------------------------------------------------------------------
+STEP_SYMBOL = {
+    "complete": "✅", "pass": "✅", "approved": "✅",
+    "in_progress": "🔄",
+    "fail": "❌", "changes_requested": "❌",
+    "not_started": "⏸️", "pending": "⏸️", "": "⏸️",
+    "blocked": "⚠️",
+    "not_applicable": "N/A",
+}
+
+
+def _normal_artifacts(status):
+    """status.md `artifacts:`, with the 3.x body block read when the front
+    matter has none, and a scalar entry (`uat: not_applicable`) read as that
+    value for every step."""
+    arts = status.get("artifacts") or {}
+    out = {}
+    for art, entry in (arts if isinstance(arts, dict) else {}).items():
+        out[art] = entry if isinstance(entry, dict) else {s: entry for s in ("generate", "validate", "review")}
+    return out
+
+
+def _release_status(release_dir):
+    path = Path(release_dir) / "status.md"
+    if not path.exists():
+        return {}
+    text = path.read_text(encoding="utf-8", errors="replace")
+    status = dict(_front_matter(text))
+    if not status.get("artifacts"):
+        body = status_file.body_artifacts(text)[0]
+        if body:
+            status["artifacts"] = body.get("artifacts", body)
+    return status
+
+
+def resolve_release(release_dir, status=None):
+    """Studio's runnable-set resolver (studio/wire_studio/runnable.py, the
+    executable form of specs/utils/runnable_set.md) over the release, with
+    the steps the ticket map covers putting optional artifacts in scope.
+    Returns (resolved, artifacts as recorded)."""
+    root = HERE.parent
+    if str(root / "studio") not in sys.path:
+        sys.path.insert(0, str(root / "studio"))
+    from wire_studio.framework import Framework  # noqa: E402
+    from wire_studio.record import read_rulings  # noqa: E402
+    from wire_studio.runnable import resolve  # noqa: E402
+    status = dict(status if status is not None else _release_status(release_dir))
+    arts = _normal_artifacts(status)
+    status["artifacts"] = arts
+    steps = []
+    if (Path(release_dir) / "tickets.yaml").exists():
+        steps = sorted({step_artifact(st) for t in load_map(release_dir)["tickets"] for st in t.get("steps") or []})
+    _rulings, decisions_md = read_rulings(release_dir)
+    return resolve(Framework(root), status, decisions_md, ticket_steps=steps), arts
+
+
+def _all_not_applicable(entry, steps):
+    present = [s for s in steps if s in entry]
+    return bool(present) and all(entry.get(s) == "not_applicable" for s in steps)
+
+
+def current_phase(resolved, artifacts):
+    """The first phase, in release-type order, holding a required, in-scope
+    artifact whose last step is not done; `complete` when there is none. An
+    artifact is out of scope when its phase is disabled by the profile, it is
+    optional and not requested, or status.md records it `not_applicable`."""
+    for a in resolved["graph"]:
+        if not a["required"] or a["state"] in ("complete", "not applicable"):
+            continue
+        if _all_not_applicable(artifacts.get(a["id"], {}), list(a["steps"])):
+            continue
+        return a["phase"]
+    return "complete"
+
+
+def artifact_summary(resolved, artifacts):
+    """One row per artifact of the release type, in graph order: phase, the
+    recorded value per step (None when the artifact has no such step) and
+    whether it is ready."""
+    rows = []
+    for a in resolved["graph"]:
+        entry = artifacts.get(a["id"], {})
+        out_of_scope = a["state"] == "not applicable"
+        cells_ = {}
+        for s in ("generate", "validate", "review"):
+            if s not in a["steps"]:
+                cells_[s] = None
+            elif s in entry and entry[s] not in (None, ""):
+                cells_[s] = str(entry[s])
+            else:
+                cells_[s] = "not_applicable" if out_of_scope else "not_started"
+        present = [v for v in cells_.values() if v is not None]
+        if out_of_scope or (present and all(v == "not_applicable" for v in present)):
+            ready = "not_applicable"
+        else:
+            ready = "yes" if a["state"] == "complete" else "no"
+        rows.append({"phase": a["phase"], "phase_name": a["phase_name"], "artifact": a["id"],
+                     **cells_, "ready": ready})
+    return rows
+
+
+def artifact_summary_markdown(rows):
+    def sym(v):
+        if v is None:
+            return "-"
+        return STEP_SYMBOL.get(v, f"`{v}`")
+    lines = ["| Phase | Artifact | Generate | Validate | Review | Ready |",
+             "|-------|----------|----------|----------|---------|-------|"]
+    last = None
+    for r in rows:
+        phase = f"**{r['phase_name']}**" if r["phase"] != last else ""
+        last = r["phase"]
+        ready = {"yes": "✅", "no": "❌", "not_applicable": "N/A"}[r["ready"]]
+        lines.append(f"| {phase} | {r['artifact']} | {sym(r['generate'])} | {sym(r['validate'])} | "
+                     f"{sym(r['review'])} | {ready} |")
+    lines.append("")
+    lines.append("**Legend**: ✅ Complete | 🔄 In Progress | ❌ Failed | ⏸️ Not Started | ⚠️ Blocked | N/A (not applicable)")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# summary: the release summary a ticket run reads first (hosted#230)
+# ---------------------------------------------------------------------------
+SUMMARY_MAX_LINES = 149
+SUMMARY_CAPS = {"context_rules": 30, "artifacts": 30, "slices": 25, "parked": 12, "rulings": 10, "tickets": 25, "rules": 12}
+
+
+def _capped(items, cap, more):
+    """At most `cap` items; the rest counted on one line that names where
+    they are."""
+    items = list(items)
+    if len(items) <= cap:
+        return items
+    return items[:cap] + [f"- ({len(items) - cap} more; {more})"]
+
+
+def _rules_summary(release_dir):
+    """Business rules register (`artifacts/business_rules.yaml`): counts by
+    domain and status, as the Wire mod's release context shows them."""
+    path = Path(release_dir) / "artifacts" / "business_rules.yaml"
+    if not path.exists():
+        return {}
+    data = yaml.safe_load(path.read_text()) or {}
+    rules = data.get("rules", data) if isinstance(data, dict) else data
+    out = {}
+    for r in rules if isinstance(rules, list) else []:
+        if not isinstance(r, dict):
+            continue
+        d = out.setdefault(str(r.get("domain") or "unassigned"), {})
+        st = str(r.get("status") or "unknown")
+        d[st] = d.get(st, 0) + 1
+    return out
+
+
+def context_rules(release_dir):
+    """The lines of the `## Rules` section of the release's own context.md
+    (`.wire/releases/<release>/context.md`), without leading and trailing
+    blank lines; [] when the file or the section is absent."""
+    path = Path(release_dir) / "context.md"
+    if not path.exists():
+        return []
+    out, inside, fence = [], False, False
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        if line.startswith("```"):
+            fence = not fence
+        if not fence and re.match(r"^##\s", line):
+            if inside:
+                break
+            inside = bool(re.match(r"^##\s+Rules\s*$", line))
+            continue
+        if inside:
+            out.append(line.rstrip())
+    while out and not out[0].strip():
+        out.pop(0)
+    while out and not out[-1].strip():
+        out.pop()
+    return out
+
+
+def release_summary(release_dir, now):
+    """The text of `summary.md` (under 150 lines): release type, delivery,
+    current phase, artifact states, slices, open parked decisions, the last
+    10 rulings, open tickets and their waits, the `## Rules` section of the
+    release's context.md, and the business rules register by domain (left
+    out when the rest leaves no room under 150 lines). A ticket run reads it first and opens full files only for
+    what the ticket needs."""
+    rel = Path(release_dir)
+    status = _release_status(rel)
+    resolved, arts = resolve_release(rel, status)
+    name = status.get("project_name") or status.get("release_name") or rel.name
+    rtype = status.get("project_type") or status.get("release_type") or "unknown"
+    lines = [f"# Release summary: {name}", "",
+             f"Written by `ticket_delivery.py summary` at {now}, at each roll-up. Read this first; "
+             "open status.md, decisions.md or a ticket record only for what the ticket needs.", "",
+             "## Release", "",
+             f"- Folder: `{rel.name}`",
+             f"- Type: {rtype}" + (f" (profile {resolved['profile']})" if resolved.get("profile") else ""),
+             f"- Delivery: {status.get('delivery') or 'commands'}",
+             f"- Current phase: {current_phase(resolved, arts)}", ""]
+
+    rules_text = context_rules(rel)
+    if rules_text:
+        lines += ["## Release context rules", "", "From `context.md`, section Rules.", ""]
+        if len(rules_text) > SUMMARY_CAPS["context_rules"]:
+            rules_text = rules_text[:SUMMARY_CAPS["context_rules"]] + [
+                f"({len(rules_text) - SUMMARY_CAPS['context_rules']} more lines; see context.md)"]
+        lines += rules_text + [""]
+
+    lines += ["## Artifacts", ""]
+    rows = artifact_summary(resolved, arts)
+    in_scope = [r for r in rows if r["ready"] != "not_applicable"]
+    words = {None: "-", "not_applicable": "n/a"}
+    art_lines = [f"- {r['artifact']} ({r['phase']}): " + ", ".join(
+        f"{s} {words.get(r[s], r[s])}" for s in ("generate", "validate", "review") if r[s] is not None)
+        + ("; ready" if r["ready"] == "yes" else "") for r in in_scope]
+    lines += _capped(art_lines, SUMMARY_CAPS["artifacts"], "see status.md")
+    na = [r["artifact"] for r in rows if r["ready"] == "not_applicable"]
+    if na:
+        lines.append(f"- Not applicable: {', '.join(na)}")
+    lines.append("")
+
+    tmap = load_map(rel) if (rel / "tickets.yaml").exists() else None
+    records = load_records(rel)
+    if tmap:
+        cm = cells(tmap, records)
+        if cm:
+            lines += ["## Slices", ""]
+            table = status_markdown(tmap, cm, [g["id"] for g in resolved["graph"]]).splitlines()
+            if len(table) - 2 > SUMMARY_CAPS["slices"]:
+                table = table[:2 + SUMMARY_CAPS["slices"]] + [
+                    f"({len(table) - 2 - SUMMARY_CAPS['slices']} more slices; see status.md)"]
+            lines += table + [""]
+
+    parked = [d for d in status.get("parked_decisions") or []
+              if isinstance(d, dict) and str(d.get("status") or d.get("state") or "open") not in ("resolved", "closed")
+              and not d.get("resolved")]
+    lines += ["## Open parked decisions", ""]
+    lines += _capped([f"- {d.get('id', '?')} ({d.get('artifact', '?')}, {d.get('kind', '?')}): "
+                      f"{str(d.get('question') or '').strip()}" for d in parked],
+                     SUMMARY_CAPS["parked"], "see status.md") or ["- None."]
+    lines.append("")
+
+    sys.path.insert(0, str(HERE.parent / "studio"))
+    from wire_studio.record import read_rulings  # noqa: E402
+    rulings = read_rulings(rel)[0][-SUMMARY_CAPS["rulings"]:]
+    lines += ["## Last rulings", ""]
+    lines += [f"- {r['id']}: {r['title']}" for r in rulings] or ["- None."]
+    lines.append("")
+
+    if tmap:
+        out = runnable(tmap, records, load_graph(status), arts)
+        open_ = []
+        titles = {t["key"]: t.get("title", "") for t in tmap.get("tickets") or []}
+        for item in out["tickets"]:
+            rec = records.get(item["ticket"], {})
+            if item["state"] == "done" or rec.get("merged") or rec.get("state") == "closed":
+                continue
+            text = f"- {item['ticket']} {titles.get(item['ticket'], '')}".rstrip() + f": {item['state']}"
+            if item.get("waits_on"):
+                text += f"; waits on {', '.join(item['waits_on'])}"
+            if item.get("unmet"):
+                text += f"; unmet {', '.join(item['unmet'])}"
+            if item.get("needs_ruling"):
+                text += f"; needs ruling: {', '.join(item['needs_ruling'])}"
+            if item.get("reason"):
+                text += f"; blocked: {item['reason']}"
+            open_.append(text)
+        lines += ["## Open tickets", ""]
+        lines += _capped(open_, SUMMARY_CAPS["tickets"], "see tickets.yaml and iterations/") or ["- None."]
+        lines.append("")
+
+    rules = _rules_summary(rel)
+    if rules:
+        register = ["## Business rules register", ""]
+        register += _capped([f"- {d}: " + ", ".join(f"{k} {rules[d].get(k, 0)}" for k in
+                                                      ("agreed", "disputed", "assumed", "unknown"))
+                             for d in sorted(rules)], SUMMARY_CAPS["rules"], "see artifacts/business_rules.yaml")
+        register.append("")
+        if len(lines) + len(register) <= SUMMARY_MAX_LINES:
+            lines += register
+
+    if len(lines) > SUMMARY_MAX_LINES:
+        lines = lines[:SUMMARY_MAX_LINES - 1] + ["(cut at 150 lines; see status.md)"]
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
 def _now():
     """The roll-up time: UTC with the `Z` suffix (execution_log.md, 4.4.3)."""
     return log_time.now()
@@ -1339,17 +1808,28 @@ def main(argv=None):
     s.add_argument("release"); s.add_argument("ticket")
     s = sub.add_parser("overlap", help="tickets another release already holds (wire#423)")
     s.add_argument("release"); s.add_argument("--keys", help="JSON file: ticket keys an import is about to map")
+    s = sub.add_parser("phase", help="the release's current phase id, or complete (wire#453)")
+    s.add_argument("release")
+    s = sub.add_parser("artifact-summary", help="the Artifact Status Summary table from front matter (wire#453)")
+    s.add_argument("release"); s.add_argument("--markdown", action="store_true")
+    s = sub.add_parser("summary", help="write the release summary, summary.md (hosted#230)")
+    s.add_argument("release"); s.add_argument("--now")
     s = sub.add_parser("pr-review"); s.add_argument("ticket"); s.add_argument("artifact")
     s.add_argument("pr_json", help="output of gh pr view <n> --json number,url,reviews")
     s.add_argument("--session", required=True, help="what ran the roll-up, e.g. 'orchestrator [a1b2c3]'")
     s.add_argument("--names", help='JSON file {"login": "Full Name"}')
+    s.add_argument("--assistant-prefix", action="append", dest="assistant_prefixes",
+                   help="a review body starting with this was written by an assistant from the account "
+                        "(repeatable; default [Grokbot for Mark]; governance settings.assistant_prefixes)")
     s.add_argument("--now")
     a = p.parse_args(argv)
 
     if a.cmd == "pr-review":
         names = json.loads(Path(a.names).read_text()) if a.names else {}
         print(json.dumps(pr_review(a.artifact, a.ticket, json.loads(Path(a.pr_json).read_text()),
-                                   a.session, a.now or _now(), names), indent=2, ensure_ascii=False))
+                                   a.session, a.now or _now(), names,
+                                   tuple(a.assistant_prefixes or DEFAULT_ASSISTANT_PREFIXES)),
+                         indent=2, ensure_ascii=False))
         return 0
 
     if a.cmd == "propose":
@@ -1364,6 +1844,20 @@ def main(argv=None):
     for p in status_file.check_paths([rel]):
         print(f"Warning: {status_file.describe(p)}", file=sys.stderr)
 
+    if a.cmd == "summary":
+        text = release_summary(rel, a.now or _now())
+        (rel / "summary.md").write_text(text)
+        print(json.dumps({"written": str(rel / "summary.md"), "lines": len(text.splitlines())}, indent=2))
+        return 0
+    if a.cmd in ("phase", "artifact-summary"):
+        resolved, arts = resolve_release(rel)
+        if a.cmd == "phase":
+            print(current_phase(resolved, arts))
+        elif a.markdown:
+            print(artifact_summary_markdown(artifact_summary(resolved, arts)))
+        else:
+            print(json.dumps({"rows": artifact_summary(resolved, arts)}, indent=2, ensure_ascii=False))
+        return 0
     if a.cmd == "design-source":
         print(json.dumps({"design_source": design_source(
             status.get("model_source"), physical_tables(rel, status), a.slice)}, indent=2))
@@ -1401,8 +1895,9 @@ def main(argv=None):
     elif a.cmd == "merge-log":
         log = rel / "execution_log.md"
         tlog = rel / "iterations" / f"{a.ticket}.execution_log.md"
-        rows = merge_log(log.read_text() if log.exists() else "",
-                         tlog.read_text() if tlog.exists() else "", a.ticket, a.now or _now())
+        rows, total, present = merge_log_counts(log.read_text() if log.exists() else "",
+                                                tlog.read_text() if tlog.exists() else "", a.ticket, a.now or _now())
+        print(f"rolled up {len(rows)} of {total} ticket rows ({present} already present)", file=sys.stderr)
         if a.write and rows:
             text = log.read_text() if log.exists() else (
                 "# Execution Log\n\n| Timestamp | Command | Result | Detail | By | Session | Duration | Tokens | Cost (USD) |\n"

@@ -176,10 +176,10 @@ The two forms are different events. The first is a consultant deciding to procee
 
 ### Skills appear in the log too
 
-A skill that fires writes a row in the same table, with `skill` in the Command column and the skill's identifier in the Result column:
+A skill that fires writes a row in the same table, with `skill` in the Command column, the skill's identifier in the Result column and what triggered it in Detail:
 
 ```markdown
-| 2026-02-22 14:30 | skill | engagement-context | activated | Context loaded for new conversation | Jane Smith | typed | n/a | n/a |
+| 2026-02-22 14:30Z | skill | engagement-context | Context loaded for new conversation | Jane Smith | typed | n/a | n/a | n/a |
 ```
 
 One log therefore holds both halves of what the AI did on a release: the commands somebody asked for, and the skills that fired on their own.

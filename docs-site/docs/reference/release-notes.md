@@ -9,6 +9,24 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.12: Release 12 follow-ups and Looker dashboards as JSON
+
+**Released**: December 2026
+
+**Running a deployment.** A new command, `/wire:deployment-run`, records each production step with its result and evidence. Production work waits until the deployment review is approved: `wire_gate.py production-ready` refuses it before then, and `/wire:work` runs that check before any production step. A pull request into the default branch waits for the UAT and data quality reviews (`wire_gate.py default-branch-ready`), unless it names a ruling.
+
+**Milestone exits.** `/wire:utils-milestone-exit` gathers the evidence for a milestone and records its sign-off in `status.md` and `milestones/<id>.md`. A ticket of kind `milestone_exit` is no longer treated as a plain ticket.
+
+**Execution log.** Ticket rows rolled up after a merge are no longer dropped when two runs share a minute, command and result, and Detail is copied in full. Skill rows have nine cells. `status_file.py check-log` finds rows of the wrong shape, the precondition gate shows them as warnings, and `/wire:status-sync` repairs them with confirmation.
+
+**Release summary.** `ticket_delivery.py phase`, `artifact-summary` and `summary` compute the current phase and the artifact table, and write `summary.md` for each release. `/wire:work` reads the summary first.
+
+**Reviews through an assistant.** A review comment that starts with an assistant prefix, such as `[Grokbot for Mark]`, is recorded as the assistant acting for the person, with the comment text kept as evidence.
+
+**Looker dashboards as JSON** (wire#457). `/wire:dashboards-generate --from-looker` saves a dashboard built in the Looker UI to the client repository as JSON, without ids, timestamps or counts, so a pull request shows only real changes. `--import-to <folder>` loads it into a folder. `/wire:dashboards-validate` checks every tile's fields against the explore and runs each tile's query once. Both use [looker-cli](https://github.com/looker-open-source/looker-cli) 1.3.0, pinned with its checksums; `wire doctor` reports whether it is installed.
+
+---
+
 ## v4.6.11: Grok Bot plugin (experimental)
 
 **Released**: December 2026

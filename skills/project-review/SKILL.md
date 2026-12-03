@@ -12,7 +12,7 @@ being reviewed (`.wire/releases/<release_folder>/execution_log.md`), following
 `specs/utils/execution_log.md`:
 
 ```
-| YYYY-MM-DD HH:MM | skill | project-review | activated | project review or audit work triggered this skill | <by> | <session> | n/a | n/a |
+| YYYY-MM-DD HH:MMZ | skill | project-review | project review or audit work triggered this skill | <by> | <session> | n/a | n/a | n/a |
 ```
 
 If the file does not exist, create it with the standard header first. If the
@@ -123,7 +123,7 @@ those fields.
 | `override` | a precondition was overridden, or an advisory gate was satisfied by a ruling |
 | `mode` | the director handed control over, or took it back |
 | `created` / `archived` / `removed` | a release lifecycle event |
-| `activated` | a skill fired (the Command column reads `skill`, and Result holds the skill identifier) |
+| skill identifier | a skill fired: Command reads `skill`, Result holds the skill identifier and Detail the trigger (wire#446). Older rows may read `activated` in Result or Detail; count them as skill rows |
 
 **The Detail field on an `override` row is structured.** Two forms:
 
@@ -165,7 +165,7 @@ Produce:
 2. Row count, distinct commands, distinct people (By), date range, active days
 3. Count per command, and count per Result value across the closed vocabulary:
    complete, pass, fail, approved, changes_requested, override, mode, created,
-   archived, removed, activated
+   archived, removed, and skill rows (Command `skill`) counted apart
 4. Every `override` row parsed into artifact, step, required outcome, actual
    state, person, reason, and whether it is a consultant override ("overridden
    by X:") or a ruling ("ruling R-n (X):"). Keep the reason text verbatim

@@ -10,7 +10,7 @@ description: Author, validate and render dbt Charts boards (dashboards as YAML i
 Before proceeding, append a one-line entry to `.wire/execution_log.md`:
 
 ```
-| YYYY-MM-DD HH:MM | skill | dbtcharts | activated | dbt Charts board work triggered this skill |
+| YYYY-MM-DD HH:MMZ | skill | dbtcharts | dbt Charts board work triggered this skill | <by> | <session> | n/a | n/a | n/a |
 ```
 
 If `.wire/execution_log.md` does not exist, create it with the standard header first (see `specs/utils/execution_log.md`). If no `.wire/` directory exists in the current repo, skip this step.

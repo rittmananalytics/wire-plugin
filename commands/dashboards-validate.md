@@ -250,6 +250,41 @@ dimension a listened filter filters on is reported, because that filter will not
 tile.
 Severity: **Info**. Legitimate in some designs, worth a reader knowing.
 
+**Checks for dashboards saved as JSON.** When `artifacts.dashboards.json_dashboards` in
+`status.md` lists any file (`dashboards-generate` Step 4L, `bi_tool: looker`), Checks 1 to 9
+apply to it as to a LookML dashboard, reading tiles from `dashboard_elements`, and Checks 10 and
+11 run as well. For Check 7, a JSON dashboard passes when it parses and
+`looker_dashboard_json.py normalise <file> --out -` returns the file unchanged (it was saved by
+the script, not edited by hand). Never edit a saved JSON file to make a check pass.
+
+**Check 10: Every tile's fields exist in the explore.** Refresh the release folder's
+`dev/dashboards/explore_fields.json` from the Looker MCP (`get_dimensions`, `get_measures` per
+explore the dashboard reads, form `{"<model>::<explore>": [...]}`), then run:
+
+```bash
+python3 <wire>/scripts/looker_dashboard_json.py check <file> --fields dev/dashboards/explore_fields.json
+```
+
+Exit 1 lists each tile whose fields, pivots, sorts, filters, custom fields or listened filters
+are not in the explore, and each explore missing from the list. Table calculations and custom
+fields the query defines itself are not reported.
+Severity: **Critical**.
+
+**Check 11: Each tile's query runs once.** Write one query file per tile (a merged tile gives
+one per source query) and run each once through looker-cli's `query runquery --file`:
+
+```bash
+python3 <wire>/scripts/looker_dashboard_json.py queries <file> --out-dir dev/dashboards/queries/<slug>
+python3 <wire>/scripts/looker_dashboard_json.py run-queries dev/dashboards/queries/<slug> [--profile <name>]
+```
+
+A query that errors, or returns a Looker error row, fails. The result records row counts only;
+the rows are client data and are not kept. Run each query once per validate; do not retry a
+failing query in a loop. If looker-cli is not installed (`cli-version` reports
+`not_installed`) or cannot sign in, record `unverified`, which is not a pass. Credentials are
+looker-cli's own (see `dashboards-generate` Step 4L.2); never ask for them in the conversation.
+Severity: **Critical**. `unverified` is not a pass.
+
 ### Step 3: Generate Validation Report
 
 **Output Format**:
@@ -273,6 +308,8 @@ Severity: **Info**. Legitimate in some designs, worth a reader knowing.
 | 7 | Dashboard files parse | Critical | PASS/FAIL/unverified | |
 | 8 | No mock or literal data | Critical | PASS/FAIL | [list] |
 | 9 | Filters and tiles agree on grain | Info | PASS/note | [list] |
+| 10 | JSON dashboards: tile fields exist in the explore | Critical | PASS/FAIL/n.a. | [list] |
+| 11 | JSON dashboards: each tile query runs | Critical | PASS/FAIL/unverified/n.a. | [N run, N failed] |
 
 ### Verdict
 
@@ -296,6 +333,10 @@ report with a named reason. Info items never fail the check.
      validate: pass | fail
      review: not_started
      validated_date: 2026-02-13
+     json_field_check: pass | fail | n.a.          # Check 10
+     json_queries: pass | fail | unverified | n.a. # Check 11
+     json_queries_run: N
+     json_queries_failed: N
    ```
 3. Write updated status.md
 
@@ -374,16 +415,15 @@ Then append one row per execution:
   original time quoted in Detail (`ran 2026-10-17 14:28Z`), in the release log
   and in ticket run logs. From Wire 4.4.3; see "Time zones" below.
 - **Command**: Either the `/wire:*` command invoked, or `skill` for a skill activation entry
-- **Result / Skill name**: For commands, the outcome; for skills, the skill identifier. Use one of:
+- **Result / Skill name**: For commands, the outcome; for skills, the skill identifier (no `wire:` prefix). Use one of:
   - `complete` — generate command finished successfully
   - `pass` — validate command passed all checks
   - `fail` — validate command found failures
-  - `approved` — review command: stakeholder approved
-  - `changes_requested` — review command: stakeholder requested changes
+  - `approved`: review command, stakeholder approved. Also `/wire:utils-milestone-exit`: a person signed the milestone off
+  - `changes_requested`: review command, stakeholder requested changes. Also `/wire:deployment-run`: a QA finding on production after a run (never logged as `/wire:deployment-review`)
   - `created` — `/wire:new` created a new project
   - `archived` — `/wire:archive` archived a project
   - `removed` — `/wire:remove` deleted a project
-  - `activated` — a skill was auto-activated (used with `skill` in the Command column)
   - `override` — `specs/utils/precondition_gate.md` recorded a consultant overriding an unmet precondition, or an advisory gate satisfied by a director's ruling
   - `mode` — the director handed control over or took it back ("you drive" / "I'll drive"), per `specs/utils/director_operating_model.md`
   - `blocked` — `specs/utils/precondition_gate.md` Step 2 stopped the command on an unmet blocking precondition and the consultant chose not to override; Detail is `gate: <dep_artifact>.<dep_action> required <outcome>, was <actual>` and the Command cell carries the command in full. The Wire mod's commands band shows these rows as `Not run: <command>, gate: <...>`
@@ -393,7 +433,7 @@ Then append one row per execution:
   - For review: reviewer name and brief feedback if changes requested
   - For new: project type and client name
   - For archive/remove: project name
-  - For skill activations: brief description of what triggered the skill
+  - For skill activations: what triggered the skill (never the word `activated` on its own)
   - For override: the unmet precondition, who overrode it, and their reason
   - For a ruling-satisfied advisory gate: the precondition and the ruling id
 - **By**: the git user (`git config user.name`), or `unknown` if git has no
@@ -431,11 +471,25 @@ Then append one row per execution:
 
 ## Skill Activation Entries
 
-When a skill activates, it appends a row in the same format as commands, using `skill` in the Command column and the skill identifier in the Result column, with `n/a` in all three metric columns:
+When a skill activates, it appends a row in the same nine-cell form as commands (wire#446):
 
 ```markdown
-| YYYY-MM-DD HH:MMZ | skill | <skill-identifier> | activated | <brief trigger description> | <by> | <session> | n/a | n/a | n/a |
+| YYYY-MM-DD HH:MMZ | skill | <skill-id> | <trigger> | <by> | <session> | n/a | n/a | n/a |
 ```
+
+| Cell | Value |
+|---|---|
+| Command | `skill` |
+| Result | The skill identifier from the table below, with no `wire:` prefix |
+| Detail | What triggered the skill, for example `iteration WIREGSC-90 step 3` |
+| By | The git user, as for a command row |
+| Session | What invoked the run, as for a command row. Never empty, never `n/a` |
+| Duration, Tokens, Cost (USD) | `n/a` |
+
+`activated` is never a cell of its own, and the skill identifier never goes in
+the Command or Detail cell. A row with ten cells pushes the session into
+Duration, and a row with the identifier in Detail is counted as an unknown
+skill by every reader that parses the log by position.
 
 Skill identifiers:
 
@@ -490,8 +544,8 @@ This check is self-contained within this utility, so every caller gets it automa
    Duration, Tokens, and Cost cells of the most recent row, and nothing else.
 2. **One row per command execution** — even if a command is re-run, add a new row (this creates the revision history)
 3. **Always log after status.md is updated** — the log entry should reflect the final state
-4. **Pipe characters in detail** — if the detail text contains `|`, replace with `—` to preserve table formatting
-5. **Keep detail under 120 characters** — be concise
+4. **Pipe characters in detail.** If the detail text contains `|`, replace it with `/` to keep the table intact.
+5. **Keep detail under 120 characters** when writing a row: be concise. A roll-up copies a ticket row's Detail in full and never cuts it (`specs/utils/status_sync.md` Step 4g, wire#448)
 6. **Timestamps must not go backwards.** Because rows are appended in the order
    things happened, each row's timestamp is greater than or equal to the row
    above it. A row whose timestamp precedes its predecessor's means either the
@@ -519,17 +573,38 @@ This check is self-contained within this utility, so every caller gets it automa
    (`specs/utils/status_sync.md` Step 1b). In orchestrated mode the
    orchestrating session runs the check when it writes `status.md` from a
    lane's state file.
-8. **Never fabricate metrics.** Tokens and Cost are written as `n/a` and only
+9. **Every row has the header's cell count and a Session.** In a log with
+   the nine-column header, every row has exactly nine cells, command and
+   skill rows alike. Older headers (six or four data columns, see "Legacy
+   five-column rows") set the count for rows written under them. The Session
+   cell of a nine-column row is never empty and never `n/a`. Run
+   `python3 <wire>/scripts/status_file.py check-log <path>` after writing to
+   a log by hand or by script; it prints `<path>:<line>: <n> cells, expected
+   9` (or 6 or 4) for each bad row, `missing session` for a row with no
+   Session, "skill row has the skill id in Command" for a row written as
+   `| ts | skill <id> | ...`, and "skill row has `activated` as a cell"
+   for a skill row with `activated` in any cell, and exits 1.
+   `status_file.py check <release folder>` runs it on `execution_log.md` and every `iterations/*.execution_log.md` (wire#446).
+   A bad row never blocks a run: the precondition gate shows it as a
+   warning. It is repaired by `/wire:status-sync` (Step 1b, `log_shape`),
+   with the consultant's confirmation, one row at a time. `status_file.py
+   check` prints log-shape findings as `warning:` lines and exits 0 when
+   they are its only findings; `check --strict-log` makes them exit 1, and
+   `check-log` alone exits 1 on any bad row. Wire checks in CI use
+   `--strict-log` and fail only on bad rows a pull request adds, never on
+   rows already in the log.
+10. **Never fabricate metrics.** Tokens and Cost are written as `n/a` and only
    ever filled by tooling that measured them. A best guess is worse than
    `n/a` in a client-facing audit trail.
-9. **One time zone.** Every Timestamp, and every time quoted in Detail, is UTC
+11. **One time zone.** Every Timestamp, and every time quoted in Detail, is UTC
    with the `Z` suffix. A row is never written in local time, and a time
    with no zone is never converted by guessing the zone it was written in.
-10. **Review rows say what they are.** A review result recorded from a merged
+12. **Review rows say what they are.** A review result recorded from a merged
     pull request, not from a review command run, follows
     `specs/utils/status_sync.md` Step 4g: By is the approver, Detail says
     `recorded from PR #<n> approved by <name>`, and Session is what ran the
-    roll-up.
+    roll-up. When an assistant wrote the review from a person's account, By
+    names both: `Grokbot for Mark (Mark Rittman's account)` (wire#454).
 
 ## Time zones
 
@@ -616,7 +691,7 @@ columns existed have four or six. They stay valid and are never rewritten:
 
 | Timestamp | Command | Result | Detail | By | Session | Duration | Tokens | Cost (USD) |
 |-----------|---------|--------|--------|----|---------|----------|--------|------------|
-| 2026-02-22 14:30Z | skill | engagement-context | activated | Context loaded for new conversation | Jane Smith | typed | n/a | n/a | n/a |
+| 2026-02-22 14:30Z | skill | engagement-context | Context loaded for new conversation | Jane Smith | typed | n/a | n/a | n/a |
 | 2026-02-22 14:35Z | /wire:new | created | Project created (type: full_platform, client: Acme Corp) | Jane Smith | typed | 3m 40s | 84210 | $0.61 |
 | 2026-02-22 14:40Z | /wire:requirements-generate | complete | Generated requirements specification (3 files) | Jane Smith | orchestrator [a1b2c3] | 18m 05s | 412876 | $3.18 |
 | 2026-02-22 15:12Z | /wire:requirements-validate | pass | 14 checks passed, 0 failed | Jane Smith | orchestrator [a1b2c3] | 6m 22s | 156430 | $1.02 |
