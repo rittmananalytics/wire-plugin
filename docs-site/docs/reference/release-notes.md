@@ -9,6 +9,14 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.15: Grok loads the plugin's hooks
+
+**Released**: December 2026
+
+**Grok hook file version.** The Grok Bot plugin's `hooks/hooks.json` now starts with `"version": 1`. Without it, Grok did not load the plugin's hooks, so the lane rules, the convention lint and `WIRE_HOOK_LOG` ran only when a person copied the hooks into a user-level hooks file. With 4.6.15 installed, remove any such copy: if both load, every hook runs twice. The package check now refuses a hooks file without the key. See [Grok Bot](../advanced/grok-bot.md).
+
+---
+
 ## v4.6.14: Grok hook log and marts/ in the dbt lint
 
 **Released**: December 2026

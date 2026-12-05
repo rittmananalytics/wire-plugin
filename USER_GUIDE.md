@@ -4,7 +4,7 @@
 
 **Rittman Analytics**
 
-**Version**: 4.6.14 | **Date**: November 2026
+**Version**: 4.6.15 | **Date**: November 2026
 
 ---
 
@@ -5577,6 +5577,12 @@ The detailed content — command sequences, scenario background, deliverable tab
 ## 31. Release Notes
 
 Recent release history for the Wire Framework. Full changelog from v3.0.0 onwards is in [CHANGELOG.md](CHANGELOG.md). Detailed per-release notes are in [RELEASE_NOTES.md](RELEASE_NOTES.md).
+
+---
+
+### v4.6.15: Grok loads the plugin's hooks (December 2026)
+
+- **Hook file version**: the Grok Bot plugin's `hooks/hooks.json` carries `"version": 1`, so Grok loads the plugin's hooks without a user-level copy. Remove any such copy after upgrading, or each hook runs twice.
 
 ---
 

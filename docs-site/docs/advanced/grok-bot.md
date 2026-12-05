@@ -43,7 +43,7 @@ git clone https://github.com/rittmananalytics/wire-grok-plugin.git
 grok --plugin-dir wire-grok-plugin
 ```
 
-Or copy the clone to `~/.grok/plugins/wire`. In Grok Bot, load that directory as a local plugin. The hooks run `python3`.
+Or copy the clone to `~/.grok/plugins/wire`. In Grok Bot, load that directory as a local plugin. The hooks run `python3`. Grok loads them from the plugin's `hooks/hooks.json`, which needs `"version": 1` (Wire 4.6.15 and later). Do not also copy them into a user-level hooks file: both would load and each hook would run twice.
 
 Maintainers build the same tree at `wire/dist/grok-plugin/` and the release script pushes it to the public repository.
 
