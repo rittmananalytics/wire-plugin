@@ -5580,6 +5580,13 @@ Recent release history for the Wire Framework. Full changelog from v3.0.0 onward
 
 ---
 
+### v4.6.14: Grok hook log and marts/ in the dbt lint (December 2026)
+
+- **Grok hook log**: with `WIRE_HOOK_LOG` set, the Grok Bot plugin's hooks write one JSON line per call (time, tool, files written, lane, decision, reason, lint notes), so a lane's own tool calls leave a record to check.
+- **marts/ in the dbt lint**: a model added under `models/marts/` is held to the warehouse rules. Existing marts models are not, and the edit hooks leave them out.
+
+---
+
 ### v4.6.8: command front matter is valid YAML (November 2026)
 
 - **Valid front matter**: the Claude Code plugin's command files write each description and argument hint as quoted text, so every file's front matter is valid YAML. Claude Code reads the commands as before; other tools that read the files no longer fail on 71 of them.
