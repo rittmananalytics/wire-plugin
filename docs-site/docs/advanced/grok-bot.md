@@ -63,3 +63,5 @@ The skill reads `skills/wire/references/commands.json`, then the matching file u
 - The orchestrator, the release claim and the spend ledger. Those stay in the Wire CLI. Set `WIRE_INVOKED_BY=lane` and the lane variables, and the hooks enforce the three lane rules.
 
 `WIRE_ENFORCE=false` turns the lane rules off. `WIRE_LINT=false` turns the convention lint off.
+
+`WIRE_HOOK_LOG=<path>` appends one JSON line per hook call: time, event, tool, the files a write names, the lane label, the decision and its reason, and on a write the number of lint notes. It is the record that the hooks ran on a lane's own tool calls. An orchestrator can check it before it accepts a lane's work, rather than probing the hook afterwards. A failed write to the log never blocks a call.

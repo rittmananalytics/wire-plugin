@@ -1,6 +1,6 @@
 <img src="docs/images/wire_logo_transparent.png" alt="Wire Framework" width="220">
 
-# Wire Framework v4.6.13
+# Wire Framework v4.6.14
 
 Wire is a structured delivery system for data platform engagements. Claude Code and Gemini CLI are the supported runtimes. Experimental packages also run in OpenAI Codex and Grok Bot. The Claude Code plugin remains the reference runtime. Wire encodes analytics engineering methodology as workflow specifications that the AI reads before generating anything so that output follows consistent patterns, traces back to requirements and can be validated automatically rather than having to be manually eyeballed.
 

@@ -47,6 +47,16 @@ marked "existing code", so touching a file does not make its older faults
 fail the run. Findings without a line, and every finding in an added file,
 keep their severity.
 
+A marts/ folder (the common dbt layout Wire calls warehouse/) is read as the
+warehouse layer, so a model there is held to the warehouse rules. A finding
+that only that reading produces is checked as `applies_to: new_files`: it
+applies to a marts file added on the branch (or every file with
+--new-project), so an existing project's marts models never fail on a
+warehouse rule they predate and an edit never asks for a rename. With no
+scope (the convention hooks run the lint that way) such findings are dropped,
+not softened, because added and existing files cannot be told apart. A
+finding the file had before this reading is always kept.
+
 Exit code: 1 if any error-severity finding fires, 0 otherwise. Warnings never
 fail the run.
 """
@@ -82,6 +92,15 @@ class Finding:
         self.file = file
         self.message = message
         self.line = line
+        # Set when only the marts/ = warehouse reading produces the finding;
+        # apply_scope then treats its rule as applies_to: new_files.
+        self.marts_only = False
+        # Set on a finding the warehouse reading replaced: kept only where the
+        # marts_only findings of its file are not.
+        self.marts_fallback = False
+
+    def key(self):
+        return (self.rule_id, self.severity, self.file, self.message, self.line)
 
     def to_dict(self):
         d = {"rule": self.rule_id, "severity": self.severity, "file": self.file, "message": self.message}
@@ -387,11 +406,25 @@ def extract_brace_block(text, open_idx):
 # dbt
 # ----------------------------------------------------------------------
 
+# Folder names read as the warehouse layer besides warehouse/ itself. dbt's
+# own project layout calls that layer marts/. Switched off inside
+# check_dbt_file to find the findings that only this reading produces.
+WAREHOUSE_ALIASES = ("marts",)
+_aliases_on = True
+
+
+def in_marts(filepath):
+    parts = filepath.replace(os.sep, "/").split("/")
+    return any(alias in parts for alias in WAREHOUSE_ALIASES)
+
+
 def infer_dbt_layer(filepath):
     parts = filepath.replace(os.sep, "/").split("/")
     for layer in ("staging", "integration", "warehouse"):
         if layer in parts:
             return layer
+    if _aliases_on and any(alias in parts for alias in WAREHOUSE_ALIASES):
+        return "warehouse"
     return None
 
 
@@ -568,7 +601,7 @@ def check_dbt_schema_yml(conv, filepath, text):
     key_rule = get_rule(conv, "testing", "test_key_forms")
     doc_rule = get_rule(conv, "documentation", "warehouse_columns_documented")
     all_doc_rule = get_rule(conv, "documentation", "all_columns_documented")
-    is_warehouse = "warehouse" in filepath.replace(os.sep, "/").split("/")
+    is_warehouse = infer_dbt_layer(filepath) == "warehouse"
 
     def both_keys(node, what):
         if key_rule and isinstance(node, dict) and "tests" in node and "data_tests" in node:
@@ -662,6 +695,33 @@ def check_dbt_sources_yml(conv, filepath, doc):
 
 
 def check_dbt_file(conv, filepath, text):
+    """Findings for one dbt file. Under marts/ the file is checked twice, with
+    and without the warehouse reading, and the findings only the warehouse
+    reading produces are marked marts_only."""
+    global _aliases_on
+    findings = _check_dbt_file(conv, filepath, text)
+    if not in_marts(filepath) or infer_dbt_layer(filepath) != "warehouse":
+        return findings
+    _aliases_on = False
+    try:
+        plain = _check_dbt_file(conv, filepath, text)
+    finally:
+        _aliases_on = True
+    plain_keys = {f.key() for f in plain}
+    for f in findings:
+        if f.key() not in plain_keys:
+            f.marts_only = True
+    # The warehouse reading can replace a finding (all_columns_documented gives
+    # way to warehouse_columns_documented); the one the file had before stays.
+    keys = {f.key() for f in findings}
+    for f in plain:
+        if f.key() not in keys:
+            f.marts_fallback = True
+            findings.append(f)
+    return findings
+
+
+def _check_dbt_file(conv, filepath, text):
     layer = infer_dbt_layer(filepath)
     kind = infer_dbt_kind(filepath, text)
     # A file-naming rule keyed only by `layer` (an older convention file) is
@@ -800,6 +860,16 @@ def apply_scope(conv, findings, scope):
     kept = []
     for f in findings:
         applies_to = (by_id.get(f.rule_id) or {}).get("applies_to")
+        if f.marts_only or f.marts_fallback:
+            warehouse_applies = scope.mode == "new_project" or (
+                scope.mode != "unknown" and os.path.realpath(f.file) in scope.added)
+            if f.marts_only and not warehouse_applies:
+                continue
+            if f.marts_fallback and warehouse_applies:
+                continue
+            if f.marts_only:
+                kept.append(f)
+                continue
         if not applies_to or scope.mode == "new_project":
             kept.append(f)
             continue

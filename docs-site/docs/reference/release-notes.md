@@ -9,6 +9,18 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.14: Grok hook log and marts/ in the dbt lint
+
+**Released**: December 2026
+
+**Grok hook log.** The Grok Bot plugin's hook script writes `WIRE_HOOK_LOG`: one JSON line per hook call, with the time, the tool, the files a write names, the lane, the decision and its reason, and the number of lint notes. It is the record that the lane rules ran on a lane's own tool calls, so an orchestrator can check it before accepting a lane's work. A failed log write never blocks a call. Only the Codex hook script wrote this log before. See [Grok Bot](../advanced/grok-bot.md).
+
+**marts/ in the dbt lint.** The convention lint reads a `models/marts/` folder as the warehouse layer. A model added there is held to the warehouse rules: the `wh_` name, table or incremental materialization, and a description on every column. Existing marts models are not: their findings from these rules apply only to files added on the branch, or to every file with `--new-project`, and the edit hooks, which run without a scope, leave them out. Before, a model under `marts/` was checked against no layer.
+
+Both came from a review of a Grok Bot cluster's test release.
+
+---
+
 ## v4.6.13: Steps left out of a release no longer hold the work behind them
 
 **Released**: December 2026
