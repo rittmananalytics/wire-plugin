@@ -4,8 +4,8 @@ Three sources, one list:
 
 - The catalogue: the servers the Wire plugin for Claude Code configures
   (`packaging/claude-plugin/.mcp.json`, shipped in the Codex plugin as
-  `mcp_servers.json`) plus the two the /wire:mcp spec names that the plugin
-  leaves to the person (Linear, Notion).
+  `mcp_servers.json`) plus the three the /wire:mcp spec names that the plugin
+  leaves to the person (Linear, Notion, and Fathom, which has no public URL).
 - The engagement's selection: `.wire/engagement/mcp_servers.yml`, committed,
   the servers this engagement uses and their URLs. `wire mcp add` writes it.
 - Each person's sign-in: Codex's own token store (`codex mcp login`), or
@@ -49,10 +49,14 @@ PURPOSE = {
     "airbyte": "Airbyte connectors (ingestion audits and migrations)",
 }
 
-# In the /wire:mcp spec's catalogue but not configured by the plugin.
+# In the /wire:mcp spec's catalogue but not configured by the plugin. Fathom has
+# no public URL: each organisation gives its own with `wire mcp add fathom <url>`.
+# The plugin does not ship a placeholder for it, because installers refuse a
+# connector whose hostname does not resolve.
 EXTRA = {
     "linear": "https://mcp.linear.app/mcp",
     "notion": "https://mcp.notion.com/mcp",
+    "fathom": "",
 }
 
 # Codex's auth_status values (`codex mcp list --json`). Only not_logged_in
@@ -63,7 +67,7 @@ KEY_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def needs_url(url: str) -> bool:
-    """The plugin ships a placeholder for servers each organisation hosts itself (Fathom)."""
+    """A server each organisation hosts itself (Fathom) has no URL until the person gives one."""
     return not url or "your-" in url or not url.startswith("https://")
 
 

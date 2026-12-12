@@ -66,7 +66,7 @@ Grok Bot does not load the Claude Code plugin. The package is a separate public 
 
 ```bash
 git clone https://github.com/rittmananalytics/wire-grok-plugin.git
-grok --plugin-dir wire-grok-plugin
+grok --plugin-dir wire-grok-plugin/wire
 ```
 
 It is experimental, and it is not a substitute for Claude Code or Gemini CLI on a client engagement yet. Limits are on the [Grok Bot](../advanced/grok-bot.md) page.

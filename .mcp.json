@@ -4,10 +4,6 @@
       "type": "http",
       "url": "https://mcp.atlassian.com/v2/mcp"
     },
-    "fathom": {
-      "type": "http",
-      "url": "https://your-fathom-mcp-server/mcp"
-    },
     "context7": {
       "type": "http",
       "url": "https://mcp.context7.com/mcp"

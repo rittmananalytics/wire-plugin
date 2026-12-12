@@ -1,6 +1,6 @@
 <img src="docs/images/wire_logo_transparent.png" alt="Wire Framework" width="220">
 
-# Wire Framework v4.6.15
+# Wire Framework v4.6.16
 
 Wire is a structured delivery system for data platform engagements. Claude Code and Gemini CLI are the supported runtimes. Experimental packages also run in OpenAI Codex and Grok Bot. The Claude Code plugin remains the reference runtime. Wire encodes analytics engineering methodology as workflow specifications that the AI reads before generating anything so that output follows consistent patterns, traces back to requirements and can be validated automatically rather than having to be manually eyeballed.
 
@@ -157,7 +157,7 @@ A command is `$wire status 02-data-foundation`.
 
 ```bash
 git clone https://github.com/rittmananalytics/wire-grok-plugin.git
-grok --plugin-dir wire-grok-plugin
+grok --plugin-dir wire-grok-plugin/wire
 ```
 
 A command is `/wire status 02-data-foundation`. The page is [docs-site/docs/advanced/grok-bot.md](docs-site/docs/advanced/grok-bot.md).

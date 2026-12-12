@@ -119,7 +119,7 @@ Grok Bot loads Grok Build plugins, not the Claude Code plugin. The package is th
 
 ```bash
 git clone https://github.com/rittmananalytics/wire-grok-plugin.git
-grok --plugin-dir wire-grok-plugin
+grok --plugin-dir wire-grok-plugin/wire
 ```
 
 A command is `/wire status <release-folder>`. The package is experimental. The Claude Code plugin remains the reference runtime. The [Grok Bot](../advanced/grok-bot.md) page lists what the package includes and what it leaves out.

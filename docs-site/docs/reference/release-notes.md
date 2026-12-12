@@ -9,6 +9,20 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.16: Grok Bot marketplace, slash commands and no Fathom placeholder
+
+**Released**: December 2026
+
+**Grok Bot marketplace.** The public `wire-grok-plugin` repository is now a marketplace. `.cursor-plugin/marketplace.json` at its root lists one plugin, `wire`, which now lives in the `wire/` folder. Before this, registering the repository in Grok Bot failed with "Failed to fetch marketplace.json". With the plugin at the repository root, Grok also refused team installation settings ("Marketplace plugin policies can only be set for marketplace-owned or canonical public plugins"). The plugin is now in a subfolder, which is the layout Grok's docs show. A team admin should remove the old team marketplace and import the repository again. For a local install, point Grok at the subfolder: `grok --plugin-dir wire-grok-plugin/wire`.
+
+**Grok Bot slash commands.** 14 slash commands for the top-level Wire commands: `/wire-start`, `/wire-new`, `/wire-status`, `/wire-work`, `/wire-help`, `/wire-autopilot`, `/wire-delegate`, `/wire-persona`, `/wire-mcp`, `/wire-adopt`, `/wire-migrate`, `/wire-upgrade`, `/wire-archive` and `/wire-remove`. Each hands off to the `/wire` skill. The `wire-` prefix keeps Grok's own `/new`, `/status`, `/help` and `/mcp` working. The other commands still run as `/wire <command>`.
+
+**Wire guide for Grok Bot.** A new rule, `rules/wire-guide.mdc`, tells Grok Bot which command to suggest, the order of work and how to run commands. It loads when the conversation is about Wire, not on every turn. The package README has a matching "Using Wire in Grok Bot" section for people.
+
+**No placeholder Fathom connector.** The Claude Code and Codex plugins no longer register Fathom with the placeholder URL `https://your-fathom-mcp-server/mcp`. Installers treat a hostname that does not resolve as a private address and stop for review. Fathom has no public URL, so each organisation adds its own server, for example `wire mcp add fathom <url>`. The Wire CLI still lists Fathom as a server that needs a URL. See [Grok Bot](../advanced/grok-bot.md).
+
+---
+
 ## v4.6.15: Grok loads the plugin's hooks
 
 **Released**: December 2026

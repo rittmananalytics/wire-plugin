@@ -19,20 +19,21 @@ The Claude Code package differs on each of those:
 | A small set of skills | One command file per Wire command |
 | Command hooks that read JSON on stdin | TypeScript function hooks in the Wire mod |
 | One markdown file per agent | `AGENT.md` directories |
-| `mcp.json` with working server addresses | `.mcp.json`, including a placeholder Fathom URL |
+| `mcp.json` with working server addresses | `.mcp.json` (Fathom is added by each organisation) |
 
 The Grok CLI can read Claude plugins. That still leaves the function hooks and the command files, so the Claude package is the wrong artifact.
 
 ## What the package contains
 
-The package is `wire/dist/grok-plugin/`, built by `wire/scripts/build-packages.sh` from `wire/packaging/grok-plugin/`.
+The package is `wire/dist/grok-plugin/` (a marketplace, with the plugin in `wire/`), built by `wire/scripts/build-packages.sh` from `wire/packaging/grok-plugin/`.
 
 - One `/wire` skill. It reads the command catalogue and then the single specification it needs.
 - The dbt, LookML and Cube authoring skills.
 - The 13 lane agents as `agents/*.md`.
-- A plain-language rule, applied on every turn.
+- 14 slash commands for the top-level Wire commands (`/wire-start`, `/wire-new`, `/wire-status`, `/wire-work`, `/wire-help` and others). Each hands off to the `/wire` skill.
+- A plain-language rule, applied on every turn, and a Wire guide rule, loaded when the conversation is about Wire.
 - Command hooks for the three lane rules (no sub-agent, writes only under `Owns:`, no writes to `status.md` or `execution_log.md`) and the convention lint. The rules apply only when `WIRE_INVOKED_BY=lane`.
-- `mcp.json` for Atlassian, Context7, Coupler.io, Airbyte and Amplitude. Fathom stays out until an engagement has a real URL.
+- `mcp.json` for Atlassian, Context7, Coupler.io, Airbyte and Amplitude. Fathom has no public URL, so each organisation adds its own.
 
 ## Install
 
@@ -40,14 +41,18 @@ The package is published on its own, at [rittmananalytics/wire-grok-plugin](http
 
 ```bash
 git clone https://github.com/rittmananalytics/wire-grok-plugin.git
-grok --plugin-dir wire-grok-plugin
+grok --plugin-dir wire-grok-plugin/wire
 ```
 
-Or copy the clone to `~/.grok/plugins/wire`. In Grok Bot, load that directory as a local plugin. The hooks run `python3`. Grok loads them from the plugin's `hooks/hooks.json`, which needs `"version": 1` (Wire 4.6.15 and later). Do not also copy them into a user-level hooks file: both would load and each hook would run twice.
+Or copy `wire-grok-plugin/wire` to `~/.grok/plugins/wire`.
+
+For a team in Grok Bot, a team admin imports the repository as a team marketplace. Its `.cursor-plugin/marketplace.json` lists the `wire` plugin in the `wire/` folder. The hooks run `python3`. Grok loads them from the plugin's `hooks/hooks.json`, which needs `"version": 1` (Wire 4.6.15 and later). Do not also copy them into a user-level hooks file: both would load and each hook would run twice.
 
 Maintainers build the same tree at `wire/dist/grok-plugin/` and the release script pushes it to the public repository.
 
 ## Run a command
+
+Start with `/wire-start`, or `/wire-new` on a repository with no `.wire/` folder. Any other command runs through the skill:
 
 ```text
 /wire status 02-data-foundation
