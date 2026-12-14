@@ -9,6 +9,16 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.17: Grok lane checks without host hooks
+
+**Released**: December 2026
+
+**Lane checks run by the `/wire` skill.** Grok Build cloud agents do not run a plugin's own `hooks/hooks.json`. So on those agents the lane rules and `WIRE_HOOK_LOG` never ran, and lane work stopped at the pre-flight hook check. In a lane, the `/wire` skill now runs the same checks itself through `scripts/grok_hooks.py`: `lane-start` before any other step, `check-write` before each write, `check-shell` before a shell command that writes (the command goes on standard input through a quoted heredoc), `check-spawn` before a sub-agent, and `lint` after writing a dbt, LookML, Cube, dbt Charts or Airflow file. A refusal exits with code 2. Each check writes a `WIRE_HOOK_LOG` line with `"source": "command"`, and lines from host hooks now carry `"source": "hook"`. `lane-start` records whether any hook line is in the log yet. The orchestrator must set the lane as a brief file (`WIRE_LANE_BRIEF`) or as lane variables (`WIRE_LANE_LABEL`, `WIRE_LANE_OWNS`). A brief only in the prompt makes `lane-start` stop. Do not add a `.cursor/hooks.json` to a client repository to make the hooks run.
+
+**Version tags on wire-grok-plugin.** Each release now tags the public `wire-grok-plugin` repository with `v<version>`, so a cloud agent can pin a version. Tags `v4.6.15` and `v4.6.16` were added for the earlier releases. See [Grok Bot](../advanced/grok-bot.md).
+
+---
+
 ## v4.6.16: Grok Bot marketplace, slash commands and no Fathom placeholder
 
 **Released**: December 2026
