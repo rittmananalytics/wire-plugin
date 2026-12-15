@@ -1,0 +1,22 @@
+<!-- Points. One bar 1664px wide; each segment's width = 1664 x points / planned points.
+     Legend: tickets and points per bucket ("1 ticket", "1 point" in the singular). Name unestimated tickets in the note. Drop a bucket with no tickets. -->
+<section id="points">
+<p class="eyebrow">Points</p>
+<h2 class="title">Where the <span data-evidence="points-planned">{{points_planned}}</span> points landed</h2>
+<p class="lede" style="margin-bottom:56px;">{{lede}}</p>
+<div style="display:flex; width:1664px; height:128px; border-radius:24px; overflow:hidden;">
+<div class="fade" style="--i:1; width:{{done_px}}px; background:#4F60FF; display:flex; align-items:center; padding-left:40px; box-sizing:border-box;"><p class="strong" style="font-size:44px; color:#FFFFFF; margin:0;"><span data-evidence="points-done">{{points_done}}</span> points done</p></div>
+<div class="fade" style="--i:2; width:{{in_progress_px}}px; background:#87D5FC;"></div>
+<div class="fade" style="--i:3; width:{{in_review_px}}px; background:#AD86FF;"></div>
+<div class="fade" style="--i:4; width:{{blocked_px}}px; background:#FF8D73;"></div>
+</div>
+<div style="display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:24px; margin-top:56px;">
+<div class="rise" style="--i:3; display:flex; gap:20px; align-items:flex-start;"><div class="rounded" style="width:32px; height:32px; background:#4F60FF; flex:none;"></div><div class="col"><p class="strong" style="font-size:32px; margin:0;">Done</p><p class="small"><span data-evidence="tickets-done">{{tickets_done}}</span> tickets · <span data-evidence="points-done">{{points_done}}</span> points</p></div></div>
+<div class="rise" style="--i:4; display:flex; gap:20px; align-items:flex-start;"><div class="rounded" style="width:32px; height:32px; background:#87D5FC; flex:none;"></div><div class="col"><p class="strong" style="font-size:32px; margin:0;">In progress</p><p class="small"><span data-evidence="tickets-in-progress">{{tickets_in_progress}}</span> tickets · <span data-evidence="points-in-progress">{{points_in_progress}}</span> points</p></div></div>
+<div class="rise" style="--i:5; display:flex; gap:20px; align-items:flex-start;"><div class="rounded" style="width:32px; height:32px; background:#AD86FF; flex:none;"></div><div class="col"><p class="strong" style="font-size:32px; margin:0;">In review</p><p class="small"><span data-evidence="tickets-in-review">{{tickets_in_review}}</span> tickets · <span data-evidence="points-in-review">{{points_in_review}}</span> points</p></div></div>
+<div class="rise" style="--i:6; display:flex; gap:20px; align-items:flex-start;"><div class="rounded" style="width:32px; height:32px; background:#FF8D73; flex:none;"></div><div class="col"><p class="strong" style="font-size:32px; margin:0;">Blocked</p><p class="small"><span data-evidence="tickets-blocked">{{tickets_blocked}}</span> tickets · <span data-evidence="points-blocked">{{points_blocked}}</span> points</p></div></div>
+</div>
+<p class="small" style="margin-top:48px;">{{unestimated_note}}</p>
+<div class="foot"><img src="assets/logo-black-blue.svg" alt="Rittman Analytics"><div style="display:flex; gap:32px;"><p class="foot-text">{{footer_text}}</p><p class="foot-text pg"></p></div></div>
+<aside>{{notes}}</aside>
+</section>

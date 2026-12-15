@@ -1,0 +1,12 @@
+<!-- Workstreams: one tile per epic, four per row, up to 12. A complete tile uses class "ws done" and the check;
+     an open tile uses "ws open" and a one-line note on what is left. -->
+<section id="workstreams" class="white">
+<p class="eyebrow">Workstreams</p>
+<h2 class="title">Progress by workstream</h2>
+<div class="ws-grid">
+<div class="ws done rise" style="--i:1;"><h3 class="ws-name">{{epic_name}}</h3><div class="ws-count"><p class="ws-num">{{done}} of {{total}}</p><svg class="check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><p class="ws-done">Complete</p></div></div>
+<div class="ws open rise" style="--i:2;"><h3 class="ws-name">{{epic_name}}</h3><div class="ws-count"><p class="ws-num">{{done}} of {{total}}</p></div><p class="ws-note">{{what_is_left}}</p></div>
+</div>
+<div class="foot"><img src="assets/logo-black-blue.svg" alt="Rittman Analytics"><div style="display:flex; gap:32px;"><p class="foot-text">{{footer_text}}</p><p class="foot-text pg"></p></div></div>
+<aside>{{notes}}</aside>
+</section>

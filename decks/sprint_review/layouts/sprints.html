@@ -1,0 +1,18 @@
+<!-- Release review only. One row per sprint: planned points (outline bar) and done points (filled bar).
+     Bar width = 1200 x points / the largest planned total. Copy the row for each sprint; up to 6 fit. -->
+<section id="sprints" class="white">
+<p class="eyebrow">Sprints</p>
+<h2 class="title">Points by sprint</h2>
+<div class="col" style="gap:28px;">
+<div class="rise" style="--i:1; display:flex; align-items:center; gap:32px;">
+<p class="strong" style="width:280px; font-size:32px; margin:0;">{{sprint_name}}</p>
+<div style="position:relative; width:1200px; height:56px;">
+<div style="position:absolute; left:0; top:0; width:{{planned_px}}px; height:56px; border:3px solid #4F60FF; border-radius:12px; box-sizing:border-box;"></div>
+<div class="fade" style="--i:2; position:absolute; left:0; top:0; width:{{done_px}}px; height:56px; background:#4F60FF; border-radius:12px;"></div>
+</div>
+<p class="small" style="margin:0;"><span data-evidence="{{done_evidence}}">{{points_done}}</span> of <span data-evidence="{{planned_evidence}}">{{points_planned}}</span></p>
+</div>
+</div>
+<div class="foot"><img src="assets/logo-black-blue.svg" alt="Rittman Analytics"><div style="display:flex; gap:32px;"><p class="foot-text">{{footer_text}}</p><p class="foot-text pg"></p></div></div>
+<aside>{{notes}}</aside>
+</section>

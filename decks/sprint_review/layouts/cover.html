@@ -1,0 +1,22 @@
+<!-- Cover. Left: client label, title, three headline pills. Right: indigo panel with the sprint number and dates.
+     Release review: put the release name in place of the number (font-size 160px for a word). -->
+<section id="cover" class="dark" style="padding:128px; display:flex; flex-direction:column; justify-content:space-between;">
+<div class="fade" style="position:absolute; left:1180px; top:0; width:740px; height:1080px; background:#4F60FF;"></div>
+<div class="shape ellipse pop" style="left:1124px; top:812px; width:112px; height:112px; background:#99FF99;"></div>
+<div class="shape ellipse pop" style="left:1700px; top:128px; width:40px; height:40px; background:#FFFFFF;"></div>
+<p class="eyebrow rise" style="--i:2; position:absolute; left:1180px; top:268px; width:740px; text-align:center; color:#E0E0FF; margin:0;">{{number_label}}</p>
+<p class="strong rise" style="--i:3; position:absolute; left:1180px; top:320px; width:740px; text-align:center; font-size:400px; line-height:1; letter-spacing:-0.05em; color:#FFFFFF; margin:0;">{{sprint_number}}</p>
+<p class="rise" style="--i:4; position:absolute; left:1180px; top:748px; width:740px; text-align:center; font-size:32px; line-height:1.3; color:#EFF0FF; margin:0;">{{dates}}</p>
+<img class="fade" src="assets/logo-white-blue.svg" alt="Rittman Analytics" style="width:260px; height:62px; object-fit:contain;">
+<div class="col" style="width:960px;">
+<p class="eyebrow rise" style="--i:1;">{{client_label}}</p>
+<h1 class="rise" style="--i:2; font-size:120px; line-height:1.02; letter-spacing:-0.03em; margin:0 0 48px;">{{title_line_1}}<br>{{title_line_2}}</h1>
+<div class="rise" style="--i:4; display:flex; gap:16px;">
+<p class="cpill"><span data-evidence="points-done" style="color:#99FF99;">{{points_done}}</span> points delivered</p>
+<p class="cpill"><span data-evidence="tickets-done" style="color:#99FF99;">{{tickets_done}}</span> tickets closed</p>
+<p class="cpill"><span data-evidence="prs-merged" style="color:#99FF99;">{{prs_merged}}</span> pull requests</p>
+</div>
+<p class="small rise" style="--i:5; margin-top:40px;">{{byline}}</p>
+</div>
+<aside>{{notes}}</aside>
+</section>

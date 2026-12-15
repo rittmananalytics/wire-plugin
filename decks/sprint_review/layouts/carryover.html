@@ -1,0 +1,13 @@
+<!-- Carry-over: every ticket that is not done and not excluded. Status classes: st-blocked, st-review, st-progress.
+     A deck-only status (an override) is named in the speaker notes with its reason. -->
+<section id="carryover" class="white">
+<p class="eyebrow">Carry-over</p>
+<h2 class="title" style="margin-bottom:24px;">{{title}}</h2>
+<p class="lede" style="margin-bottom:40px;"><span data-evidence="carryover-tickets">{{carryover_tickets}}</span> tickets and <span data-evidence="carryover-points">{{carryover_points}}</span> points move across. {{lede_tail}}</p>
+<table class="tbl fade" style="--i:1; font-size:24px;">
+<tr><th style="width:12%;">Ticket</th><th style="width:34%;">Item</th><th style="width:14%;">Status</th><th style="width:40%;">Next step</th></tr>
+<tr><td>{{key}}</td><td>{{item}}</td><td class="{{status_class}}">{{status}}</td><td>{{next_step}}</td></tr>
+</table>
+<div class="foot"><img src="assets/logo-black-blue.svg" alt="Rittman Analytics"><div style="display:flex; gap:32px;"><p class="foot-text">{{footer_text}}</p><p class="foot-text pg"></p></div></div>
+<aside>{{notes}}</aside>
+</section>

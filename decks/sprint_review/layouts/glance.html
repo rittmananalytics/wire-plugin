@@ -1,0 +1,25 @@
+<!-- At a glance. Hero: percent of planned points done, a bar (width = 704 x done/planned px), one square per ticket
+     (dot-on when done, dot-off when not; up to 60 fit). Four tiles: keep the number short, put "of N" in the line below. -->
+<section id="glance" class="white">
+<p class="eyebrow">{{eyebrow}}</p>
+<h2 class="title">{{title}}</h2>
+<div style="display:flex; gap:24px;">
+<div class="hero rise" style="--i:1;">
+<p class="eyebrow" style="margin:0 0 12px;">Points delivered</p>
+<p class="hero-num"><span data-evidence="points-done-pct">{{points_done_pct}}</span>%</p>
+<p class="hero-sub"><span data-evidence="points-done">{{points_done}}</span> of <span data-evidence="points-planned">{{points_planned}}</span> planned points</p>
+<div style="width:704px; height:24px; border-radius:12px; background:#2B3041; overflow:hidden; margin-top:28px;"><div class="fade" style="--i:3; width:{{bar_px}}px; height:24px; background:#4F60FF;"></div></div>
+<p class="hero-sub" style="margin-top:28px;"><span class="strong" style="color:#FFFFFF;"><span data-evidence="tickets-done">{{tickets_done}}</span> of <span data-evidence="tickets-planned">{{tickets_planned}}</span> tickets closed.</span> One square per ticket; outlines carry over.</p>
+<div class="dots fade" style="--i:4;">
+{{dots}}
+</div></div>
+<div class="minis">
+<div class="mini t-mint rise" style="--i:2;"><p class="lbl">{{tile_1_label}}</p><p class="mini-num" data-evidence="{{tile_1_evidence}}">{{tile_1_num}}</p><p class="of">{{tile_1_sub}}</p></div>
+<div class="mini t-indigo rise" style="--i:3;"><p class="lbl">{{tile_2_label}}</p><p class="mini-num" data-evidence="{{tile_2_evidence}}">{{tile_2_num}}</p><p class="of">{{tile_2_sub}}</p></div>
+<div class="mini t-sky rise" style="--i:4;"><p class="lbl">{{tile_3_label}}</p><p class="mini-num" data-evidence="{{tile_3_evidence}}">{{tile_3_num}}</p><p class="of">{{tile_3_sub}}</p></div>
+<div class="mini t-violet rise" style="--i:5;"><p class="lbl">{{tile_4_label}}</p><p class="mini-num" data-evidence="{{tile_4_evidence}}">{{tile_4_num}}</p><p class="of">{{tile_4_sub}}</p></div>
+</div>
+</div>
+<div class="foot"><img src="assets/logo-black-blue.svg" alt="Rittman Analytics"><div style="display:flex; gap:32px;"><p class="foot-text">{{footer_text}}</p><p class="foot-text pg"></p></div></div>
+<aside>{{notes}}</aside>
+</section>

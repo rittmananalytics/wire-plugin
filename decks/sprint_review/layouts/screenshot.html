@@ -1,0 +1,15 @@
+<!-- One screenshot on a coloured mat, with two or three callouts. Size the image to keep its aspect ratio
+     inside 860 x 600. The footer names the source and any substitute (for example "Screenshot: development dataset"). -->
+<section id="{{id}}" class="white">
+<p class="eyebrow">{{eyebrow}}</p>
+<h2 class="title">{{title}}</h2>
+<div class="row">
+<div class="callouts" style="width:720px;">
+<div class="callout rise" style="--i:1;"><p class="head">{{callout_head}}</p><p class="what">{{callout_text}}</p></div>
+<div class="callout rise" style="--i:2;"><p class="big" data-evidence="{{number_evidence}}">{{number}}</p><p class="what">{{number_text}}</p></div>
+</div>
+<div class="mat soft fade" style="--i:2;"><img src="shots/{{file}}" data-evidence="{{shot_evidence}}" alt="{{alt}}" style="width:{{width}}px; height:{{height}}px;"></div>
+</div>
+<div class="foot"><img src="assets/logo-black-blue.svg" alt="Rittman Analytics"><div style="display:flex; gap:32px;"><p class="foot-text">{{footer_text}}</p><p class="foot-text pg"></p></div></div>
+<aside>{{notes}}</aside>
+</section>

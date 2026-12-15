@@ -1,0 +1,22 @@
+/* Viewer for the bundled sprint review deck: one slide at a time, scaled to the window. */
+html, body { margin: 0; height: 100%; background: #181B25; }
+#deck { position: fixed; inset: 0; overflow: hidden; }
+/* slides with an inline display:flex need !important to stay hidden */
+#deck > section { position: absolute; left: 50%; top: 50%; transform-origin: center center; display: none !important; }
+#deck > section.on { display: block !important; }
+#deck > section.on[style*="display:flex"] { display: flex !important; }
+#notes { position: fixed; left: 0; right: 0; bottom: 0; max-height: 30%; overflow: auto; background: #FFFFFF; color: #181B25;
+  font: 18px/1.5 Arial, sans-serif; padding: 16px 24px; box-sizing: border-box; border-top: 4px solid #4F60FF; display: none; }
+#notes.on { display: block; }
+/* the viewer writes the page number; the stylesheet counter would add a second one */
+#deck .pg::before { content: none; }
+#counter { position: fixed; right: 16px; top: 12px; color: #9BA1A6; font: 14px Arial, sans-serif; }
+@media print {
+  @page { size: 1920px 1080px; margin: 0; }
+  html, body { background: none; height: auto; }
+  #deck { position: static; }
+  #deck > section, #deck > section.on { position: relative; left: 0; top: 0; transform: none !important; display: block !important; page-break-after: always; break-after: page; }
+  #deck > section[style*="display:flex"] { display: flex !important; }
+  #notes, #counter { display: none !important; }
+  .rise, .fade, .pop { animation: none !important; }
+}

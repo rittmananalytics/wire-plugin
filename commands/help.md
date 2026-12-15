@@ -149,6 +149,12 @@ for a single command. Modelled on the Unix `man` / `--help` convention.
 | `/wire:kickoff-generate` | `[release-folder]` | Generate client kick-off presentation deck from SoW and engagement context |
 | `/wire:kickoff-validate` | `[release-folder]` | Validate kick-off deck JSON structure and content completeness |
 | `/wire:kickoff-review` | `[release-folder]` | Review kick-off deck internally and export to PDF on approval |
+| `/wire:sprint-review-generate` | `<release-folder> [--sprint <name>]` | Generate a sprint review deck from the tracker, merged pull requests and screenshots, with evidence for every number |
+| `/wire:sprint-review-validate` | `<release-folder> [--review <review-slug>]` | Validate a sprint review deck against the tracker totals and its evidence file |
+| `/wire:sprint-review-review` | `<release-folder> [--review <review-slug>]` | Review a sprint review deck with the delivery lead, record approval and export it |
+| `/wire:release-review-generate` | `<release-folder>` | Generate a release review deck across every sprint of the release, in the sprint review format, with evidence for every number |
+| `/wire:release-review-validate` | `<release-folder>` | Validate a release review deck against the tracker totals and its evidence file |
+| `/wire:release-review-review` | `<release-folder>` | Review a release review deck with the delivery lead, record approval and export it |
 | `/wire:migrate` | `(no arguments — auto-detects the .wire/ layout)` | Migrate pre-v3.4.0 flat .wire/ layout to two-tier engagement/releases structure |
 | `/wire:upgrade` | `[release-folder] [--dry-run]` | Upgrade a release folder's status.md to the current plugin version schema — adds missing sections, surfaces new commands, never overwrites existing values |
 | `/wire:help` | `[<command>]` | Show help for Wire Framework commands |

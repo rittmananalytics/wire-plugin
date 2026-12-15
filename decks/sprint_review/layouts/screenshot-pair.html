@@ -1,0 +1,18 @@
+<!-- Two screenshots side by side (for example the pull request checks and the BI tool's validator run),
+     with two callouts under the left one. -->
+<section id="{{id}}" class="white">
+<p class="eyebrow">{{eyebrow}}</p>
+<h2 class="title">{{title}}</h2>
+<div class="row">
+<div class="col" style="width:800px;">
+<div class="mat soft fade" style="--i:1;"><img src="shots/{{left_file}}" data-evidence="{{left_evidence}}" alt="{{left_alt}}" style="width:760px; height:{{left_height}}px;"></div>
+<div style="display:flex; gap:36px; margin-top:36px;">
+<div class="callout rise" style="--i:3; width:382px; box-sizing:border-box;"><p class="head">{{callout_1_head}}</p><p class="what">{{callout_1_text}}</p></div>
+<div class="callout rise" style="--i:4; width:382px; box-sizing:border-box;"><p class="head">{{callout_2_head}}</p><p class="what">{{callout_2_text}}</p></div>
+</div>
+</div>
+<div class="mat soft fade" style="--i:2;"><img src="shots/{{right_file}}" data-evidence="{{right_evidence}}" alt="{{right_alt}}" style="width:780px; height:{{right_height}}px;"></div>
+</div>
+<div class="foot"><img src="assets/logo-black-blue.svg" alt="Rittman Analytics"><div style="display:flex; gap:32px;"><p class="foot-text">{{footer_text}}</p><p class="foot-text pg"></p></div></div>
+<aside>{{notes}}</aside>
+</section>

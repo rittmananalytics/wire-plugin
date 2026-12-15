@@ -148,6 +148,7 @@ const sidebars = {
             'advanced/review-profile',
             'advanced/convention-rules',
             'advanced/wire-checks-ci',
+            'advanced/review-decks',
           ],
         },
         {

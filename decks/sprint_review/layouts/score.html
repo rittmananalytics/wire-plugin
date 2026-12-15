@@ -1,0 +1,16 @@
+<!-- Score ring. Ring length = 1571 x score / 100 (r = 250). Rows: the checks behind the score.
+     The "Why not 100?" box is required when the score is below target; its text was confirmed by the consultant. -->
+<section id="{{id}}" class="indigo" style="padding:128px; display:flex; align-items:center; gap:120px;">
+<div class="pop" style="position:relative; width:560px; height:560px;">
+<svg aria-label="Ring chart: {{score_label}} {{score}} out of 100" width="560" height="560" viewBox="0 0 560 560" style="position:absolute; left:0; top:0;"><circle cx="280" cy="280" r="250" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="40"/><circle cx="280" cy="280" r="250" fill="none" stroke="#99FF99" stroke-width="40" stroke-linecap="round" stroke-dasharray="{{ring_len}} 1571" transform="rotate(-90 280 280)"/></svg>
+<p class="strong" data-evidence="{{score_evidence}}" style="position:absolute; left:0; top:150px; width:560px; text-align:center; font-size:240px; line-height:1; letter-spacing:-0.04em; color:#FFFFFF; margin:0;">{{score}}</p>
+<p style="position:absolute; left:0; top:400px; width:560px; text-align:center; font-size:32px; line-height:1.2; color:#E0E0FF; margin:0;">out of 100</p>
+</div>
+<div class="col" style="width:984px;">
+<p class="eyebrow rise" style="--i:1;">{{eyebrow}}</p>
+<h2 class="title rise" style="--i:2;">{{title}}</h2>
+<div class="hrow rise" style="--i:3;"><p class="hlbl">{{row_label}}</p><p class="hval" data-evidence="{{row_evidence}}">{{row_value}}</p></div>
+<div class="why rise" style="--i:7;"><p class="why-h">Why not 100?</p><p class="why-t">{{why_text}}</p></div>
+</div>
+<aside>{{notes}}</aside>
+</section>

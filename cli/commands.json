@@ -133,6 +133,48 @@
     "telemetry": true
   },
   {
+    "command": "sprint-review-generate",
+    "spec": "sprint_review/generate",
+    "description": "Generate a sprint review deck from the tracker, merged pull requests and screenshots, with evidence for every number",
+    "arguments": "<release-folder> [--sprint <name>]",
+    "telemetry": true
+  },
+  {
+    "command": "sprint-review-validate",
+    "spec": "sprint_review/validate",
+    "description": "Validate a sprint review deck against the tracker totals and its evidence file",
+    "arguments": "<release-folder> [--review <review-slug>]",
+    "telemetry": true
+  },
+  {
+    "command": "sprint-review-review",
+    "spec": "sprint_review/review",
+    "description": "Review a sprint review deck with the delivery lead, record approval and export it",
+    "arguments": "<release-folder> [--review <review-slug>]",
+    "telemetry": true
+  },
+  {
+    "command": "release-review-generate",
+    "spec": "release_review/generate",
+    "description": "Generate a release review deck across every sprint of the release, in the sprint review format, with evidence for every number",
+    "arguments": "<release-folder>",
+    "telemetry": true
+  },
+  {
+    "command": "release-review-validate",
+    "spec": "release_review/validate",
+    "description": "Validate a release review deck against the tracker totals and its evidence file",
+    "arguments": "<release-folder>",
+    "telemetry": true
+  },
+  {
+    "command": "release-review-review",
+    "spec": "release_review/review",
+    "description": "Review a release review deck with the delivery lead, record approval and export it",
+    "arguments": "<release-folder>",
+    "telemetry": true
+  },
+  {
     "command": "problem-definition-generate",
     "spec": "discovery/problem_definition/generate",
     "description": "Generate structured problem definition for a Shape Up discovery release",
