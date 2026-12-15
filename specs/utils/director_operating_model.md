@@ -355,6 +355,16 @@ Fields:
 | Summary | Four or five words, enough to find it. |
 | `Applies to:` | `<artifact>.depends_on.<dep_artifact>` plus `(advisory)` or `(decision)`. An advisory gate ruling must name both artifacts, so a ruling for one artifact cannot satisfy another's gate. |
 | `Ruling:` | The decision, then `Reason:` and the reason in the director's own words. |
+| `Leaves out:` | Only on a ruling that leaves steps out of the release: the artifact ids, comma-separated. `Applies to:` is then `release.scope (decision)`. Written with the `not_applicable` values in `status.md` by `scripts/leave_out.py record`, so the two cannot disagree (`specs/utils/runnable_set.md` Step 3 rule 7). |
+
+A ruling that leaves steps out of the release:
+
+```markdown
+## R-4 | 2026-11-25 18:00 | Sponsor Name | leave out conceptual_model, training
+Applies to: release.scope (decision)
+Leaves out: conceptual_model, training
+Ruling: leave out. Reason: the data model is agreed with the client directly.
+```
 
 Rulings survive session ends because they are in the file, not in conversation
 memory (rule 4's principle applied to the director's own decisions).

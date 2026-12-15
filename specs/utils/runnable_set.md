@@ -162,6 +162,16 @@ Rules, applied in order:
    does not park. `precondition_gate.md` Step 1 applies the same rule
    (wire#437).
 
+   Both records are written together by `scripts/leave_out.py record`: the
+   ruling, with a `Leaves out:` line naming the artifacts
+   (`specs/utils/director_operating_model.md`, "Rulings"), and
+   `not_applicable` on each of their actions. When a ruling leaves the
+   dependency artifact out but `status.md` does not record it, the entry is
+   still unmet (the record is what the gate reads), and the reason names the
+   ruling and the fix: `blocked: conceptual_model.review required approved,
+   was not_started (left out by R-4 but not recorded as not_applicable: run
+   /wire:status-sync)`. `/wire:status-sync` Step 4j repairs it.
+
 ### Step 4: Pick the runnable action
 
 For an artifact whose gate is satisfied:

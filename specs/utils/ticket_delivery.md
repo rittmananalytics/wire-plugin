@@ -317,7 +317,11 @@ entry of that step in the release type's graph (profile applied):
    `not_applicable`; or every ticket covering the cell has merged with the
    step recorded as `not_applicable` (short form `conceptual_model:
    not_applicable`, or the full form). A ticket record that holds
-   `not_applicable` for an action counts that action as done.
+   `not_applicable` for an action counts that action as done. When the
+   release-level state decides and a ruling's `Leaves out:` line names the
+   artifact but `status.md` does not record it, the reason ends "(left out
+   by R-<n> but not recorded as not_applicable: run /wire:status-sync)";
+   `ticket_delivery.py runnable` reads `decisions.md` for this.
 
 Each ticket gets one state: `done`, `in_progress`, `blocked` (with the
 blocker), `waiting` (with the tickets and steps it waits on), `parked` (needs

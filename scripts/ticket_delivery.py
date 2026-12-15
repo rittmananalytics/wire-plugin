@@ -239,6 +239,12 @@ def left_out(entry, action):
                for a in (action, "generate"))
 
 
+def left_out_hint(ruling):
+    """The text added to an unmet dependency's reason when a ruling left the
+    step out and status.md does not record it (runnable_set.md Step 3 rule 7)."""
+    return f" (left out by {ruling} but not recorded as not_applicable: run /wire:status-sync)"
+
+
 def load_graph(status, graph_path=None):
     """The release type's artifacts, with profile applied
     (specs/utils/runnable_set.md Step 1)."""
@@ -267,6 +273,8 @@ def load_graph(status, graph_path=None):
             graph[art["id"]] = {
                 "depends_on": overrides.get(art["id"], art.get("depends_on") or []),
                 "disabled": phase.get("id") in disabled,
+                "required": art.get("required", True),
+                "phase": phase.get("id"),
             }
     return graph
 
@@ -518,14 +526,18 @@ def status_markdown(ticket_map, cell_map, graph_order=None):
 # ---------------------------------------------------------------------------
 # runnable: what can start, per slice
 # ---------------------------------------------------------------------------
-def runnable(ticket_map, records, graph, release_artifacts=None, rulings=None):
+def runnable(ticket_map, records, graph, release_artifacts=None, rulings=None, left_out_by=None):
     """For each ticket: done | in_progress | blocked | can_start | waiting | parked.
 
     `graph`: {artifact: {depends_on, disabled}} from load_graph().
     `release_artifacts`: status.md `artifacts:` block, for steps the ticket map
     does not cover (a design document produced for the whole release).
     `rulings`: [(artifact, dependency)] advisory gates a director has ruled on.
+    `left_out_by`: {artifact: ruling id} from `leave_out.left_out_by()`. A
+    dependency held on such an artifact, which status.md does not record as
+    not_applicable, names the ruling and the fix in its reason (wire#437).
     """
+    left_out_by = left_out_by or {}
     release_artifacts = release_artifacts or {}
     rulings = {tuple(r) for r in (rulings or [])}
     cm = cells(ticket_map, records)
@@ -623,7 +635,10 @@ def runnable(ticket_map, records, graph, release_artifacts=None, rulings=None):
             return True, set(), None
         recorded = release_entry if isinstance(release_entry, dict) else {}
         actual = str(recorded.get(action) or "not_started").lower()
-        return actual == outcome, set(), f"release {dep}.{action} required {outcome}, was {actual}"
+        why = f"release {dep}.{action} required {outcome}, was {actual}"
+        if dep in left_out_by:
+            why += left_out_hint(left_out_by[dep])
+        return actual == outcome, set(), why
 
     def linked_done(k):
         """A ticket a tracker link names is done when merged or closed, or
@@ -1921,7 +1936,11 @@ def main(argv=None):
             print(json.dumps({"cells": cm, "release": rollup(tmap, cm)}, indent=2, ensure_ascii=False))
     elif a.cmd == "runnable":
         graph = load_graph(status, a.graph)
-        print(json.dumps(runnable(tmap, records, graph, status.get("artifacts") or {}), indent=2))
+        import leave_out  # noqa: E402  (same folder; imports this module)
+        decisions = Path(a.release) / "decisions.md"
+        left = leave_out.left_out_by(decisions.read_text(encoding="utf-8") if decisions.is_file() else "")
+        print(json.dumps(runnable(tmap, records, graph, status.get("artifacts") or {},
+                                  left_out_by=left), indent=2))
     elif a.cmd == "merge-log":
         log = rel / "execution_log.md"
         tlog = rel / "iterations" / f"{a.ticket}.execution_log.md"

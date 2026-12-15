@@ -108,6 +108,24 @@ def left_out(entry, action):
                for a in (action, "generate"))
 
 
+
+LEAVES_OUT = re.compile(r"^Leaves out:\s*(.+?)\s*$", re.M)
+RULING_ID = re.compile(r"^##\s*(R-\d+)\s*\|", re.M)
+
+
+def left_out_by(decisions_md):
+    """{artifact: ruling id} from rulings with a `Leaves out:` line (Step 3
+    rule 7). The same rule as scripts/leave_out.py; a later ruling wins."""
+    out = {}
+    for block in re.split(r"(?m)^(?=## R-\d)", decisions_md or ""):
+        h, lo = RULING_ID.search(block), LEAVES_OUT.search(block)
+        if h and lo:
+            for art in re.split(r"[,\s]+", lo.group(1)):
+                if art.strip("`"):
+                    out[art.strip("`")] = h.group(1)
+    return out
+
+
 def has_progress(recorded):
     """Step 5 rule 4: a recorded generate, validate or review value other than
     not_started or not_applicable puts an optional artifact in scope."""
@@ -127,6 +145,7 @@ def resolve(framework, status, decisions_md="", requested=(), ticket_steps=()):
     profile = _resolve_profile(spec, status)
     artifacts, disabled_artifacts = flatten(spec, profile)
     rulings = parse_gate_rulings(decisions_md)
+    left_by = left_out_by(decisions_md)
     art_status = status.get("artifacts", {}) or {}
     # A one-word entry (`conceptual_model: not_applicable`) leaves out every
     # step of the artifact (Step 3 rule 7).
@@ -180,6 +199,10 @@ def resolve(framework, status, decisions_md="", requested=(), ticket_steps=()):
         if blocking_unmet:
             f = blocking_unmet[0]
             states[a["id"]] = f"blocked: {f[0]}.{f[1]} required {f[2]}, was {f[3]}"
+            if f[0] in left_by:
+                # Step 3 rule 7: a ruling left the step out; name the fix.
+                states[a["id"]] += (f" (left out by {left_by[f[0]]} but not recorded "
+                                    f"as not_applicable: run /wire:status-sync)")
             continue
         unruled = []
         for dep_id, _, _, _ in advisory_unmet:

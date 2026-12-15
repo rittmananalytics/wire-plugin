@@ -306,7 +306,16 @@ Present, before writing anything:
 8. Not in any release: tracker projects with no matching Wire release, each
    with the choice: start a new release (`/wire:new`), add to an existing
    release, or ignore.
-9. **confirm / adjust / cancel**.
+9. Steps no ticket covers: run `python3 <wire>/scripts/leave_out.py
+   uncovered <release> --steps <steps>` with the Wire steps the proposal
+   covers. It lists the release type's required steps (profile applied) that
+   no ticket covers and that `status.md` records neither work on nor as left
+   out. Ask once, as one list: which are left out of this release, and which
+   are still to be ticketed. For the left-out ones, ask who decided and why
+   (a standing decision from the sponsor counts; quote it). A step that is
+   neither covered nor recorded as left out holds every ticket that depends
+   on it (wire#437).
+10. **confirm / adjust / cancel**.
 
 On **adjust**, take the changes, re-run the script and present again. On
 **cancel**, write nothing.
@@ -329,6 +338,17 @@ On **adjust**, take the changes, re-run the script and present again. On
 4. `decisions.md`: one entry per answer that sets scope (a tracker project left
    out of every release, plain work agreed), with the consultant's name and
    reason, in the ruling format of `specs/utils/director_operating_model.md`.
+   Steps left out (Step 5 item 9) are recorded with the script, which writes
+   the ruling with a `Leaves out:` line and `not_applicable` on each action
+   in `status.md` together:
+
+   ```bash
+   python3 <wire>/scripts/leave_out.py record <release> \
+     --artifacts <id>,<id> --by "<name>" --reason "<reason>" --write
+   ```
+
+   When a ruling already leaves them out, pass `--ruling R-<n>` in place of
+   `--by` and `--reason`. Never set the values by hand.
 5. Tracker links the consultant agreed to add: Linear `save_issue` with the
    relation, Jira `executeWrite` with `name: createJiraIssueLink`. Only those agreed.
 6. One execution-log row:

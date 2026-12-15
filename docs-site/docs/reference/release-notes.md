@@ -9,6 +9,16 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.18: Recording steps left out of a release
+
+**Released**: December 2026
+
+**Steps left out are recorded for you** (wire#437). Since 4.6.13 a step recorded as `not_applicable` in `status.md` no longer holds the work that depends on it, but someone had to write those values by hand. Now `/wire:new` asks which steps of the release type are left out, who decided and why. `/wire:tickets-import` lists the required steps no ticket covers and asks which are left out. Both record the answer with `scripts/leave_out.py`, which writes the ruling to `decisions.md` (with a `Leaves out:` line naming the steps) and `not_applicable` on each of their actions in `status.md` in one step, so the two records cannot disagree.
+
+**A hold on a step that was left out says how to fix it.** If a ruling left a step out but `status.md` was never updated, the hold now reads "left out by R-4 but not recorded as not_applicable: run /wire:status-sync" instead of reporting a missing review. `/wire:status-sync` finds these (Step 4j) and records them with your confirmation. It does not change a step that already has recorded work; it asks which stands.
+
+---
+
 ## v4.6.17: Grok lane checks without host hooks
 
 **Released**: December 2026

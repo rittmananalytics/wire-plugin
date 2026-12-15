@@ -202,7 +202,11 @@ outcome}` entry in the (possibly Step-0-resolved) `preconditions`:
    applicable (the single value `not_applicable`, or `generate:
    not_applicable`). This is the rule in `specs/utils/runnable_set.md` Step 3
    rule 7, and how a step is left out of a release type with no profiles,
-   such as `full_platform` (wire#437).
+   such as `full_platform` (wire#437). When the precondition is unmet and a
+   ruling's `Leaves out:` line names its artifact (`python3
+   <wire>/scripts/leave_out.py check <release>` lists these), say so in the
+   blocker: "left out by R-<n> but not recorded as not_applicable: run
+   `/wire:status-sync`". Do not treat the ruling as meeting it.
 4. Record whether each precondition is **met** or **unmet**. For unmet ones,
    capture the actual recorded value (or `not_started` if the key is absent)
    for the blocker message.

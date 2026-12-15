@@ -428,7 +428,7 @@ Proposals are applied only on confirmation, and before the step states of
 as complete.
 
 **4i. Current phase and the summary table** (every release, wire#453). Run
-after 4a to 4h, against the states those repairs would leave:
+after 4a to 4h and 4j, against the states those repairs would leave:
 
 ```bash
 python3 <wire>/scripts/ticket_delivery.py phase <release>
@@ -450,6 +450,26 @@ Both read `status.md` only; neither works anything out by hand.
 The table is never edited by hand. A release that ended reading "Current
 Phase: Design" with every in-scope phase complete, and showing ruled-out
 artifacts as Not Started, is what this check exists to catch.
+
+**4j. Steps a ruling left out** (every release, wire#437). Run before 4i, so
+the phase and the table are computed from the repaired values:
+
+```bash
+python3 <wire>/scripts/leave_out.py check <release>
+```
+
+It lists each artifact a ruling's `Leaves out:` line names that `status.md`
+does not record as `not_applicable`, with the ruling and the recorded values.
+
+| Condition | Category | Proposal |
+|---|---|---|
+| An artifact is listed and `status.md` records no work on it | `left_out_not_recorded` | Record it: `leave_out.py record <release> --artifacts <id> --ruling R-<n> --write` |
+| An artifact is listed and `status.md` records work on it (the script refuses) | `left_out_conflict` | Show the ruling and the recorded values, and ask which stands. Never change recorded work without an answer |
+| Nothing listed | `in_sync` | None |
+
+Until this is repaired, every step that depends on the artifact is held, and
+the runnable set's reason names the ruling and this command
+(`specs/utils/runnable_set.md` Step 3 rule 7).
 
 ### Step 5: Present the Drift Report
 

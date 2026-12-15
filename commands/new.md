@@ -434,6 +434,42 @@ accident.
 Record the answer in the confirmation block below, and in `decisions.md` as a
 ruling when the orchestrating session invoked this command.
 
+### Step 6c: Ask Which Steps Are Left Out
+
+Skip for `custom` (its scope is defined later by `/wire:custom-define`).
+
+A release does not always run every step its type defines. A sponsor may
+leave out the conceptual model, the pipeline or the training. A release type
+with no `profiles:` block, such as `full_platform`, has no other way to say
+so, and a step left out but not recorded holds every step that depends on it
+(wire#437).
+
+Ask with `AskUserQuestion`:
+
+```json
+{
+  "questions": [{
+    "question": "Does this release leave out any steps of <release_type>?",
+    "header": "Left out",
+    "options": [
+      {"label": "No, every step (Recommended)", "description": "All required steps of the release type are in scope"},
+      {"label": "Yes, some are left out", "description": "Name the steps, who decided and why"}
+    ],
+    "multiSelect": false
+  }]
+}
+```
+
+On **Yes**, list the required artifacts of the release type, by phase, from
+`wire/release-types/<release_type>.yaml` (leave out those in a phase the
+profile from Step 6b disables: they are already out). Optional artifacts are
+not listed: one nobody asks for is already not applicable. Ask which are left
+out, then who decided (a name) and the reason in their words. Do not ask for
+a reason the SOW already gives; quote it and confirm.
+
+Show the answer in the confirmation block (Step 7) and write it in Step 14
+item 5.
+
 ### Step 7: Confirm Settings
 
 Show derived values:
@@ -452,6 +488,7 @@ Engagement:
 First Release:
   Type:           [release_type]
   [If the type declares profiles:] Profile: [profile_id] — [profile name]
+  [If Step 6c named any:] Left out: [artifact ids], decided by [name]: [reason]
   Folder:         .wire/releases/[release_folder]/
   Release ID:     [release_id]
 
@@ -1005,6 +1042,21 @@ The `bi_pair` field is written by the profile step below (the release type decla
    created it by hand, leave `agents.mode` null. A claim is written by whatever
    is going to dispatch, not by creation itself.
 4. **Parked decisions.** `parked_decisions: []`. A new release has none.
+5. **Steps left out** (Step 6c). After `status.md` is written, record them
+   with the script, which appends the ruling to `decisions.md` (with a
+   `Leaves out:` line) and sets `not_applicable` on each action of each
+   artifact in `status.md`, in one step:
+
+   ```bash
+   python3 <wire>/scripts/leave_out.py record .wire/releases/[release_folder] \
+     --artifacts <id>,<id> --by "<name>" --reason "<reason>" --write
+   ```
+
+   Never set these values by hand: the runnable set and the precondition
+   gate read them (`specs/utils/runnable_set.md` Step 3 rule 7), and
+   `/wire:status-sync` compares them with the ruling. A refusal from the
+   script (an artifact the release type does not have) is shown and asked
+   about; nothing is written for it.
 
 ### Step 15: Set Up Issue Tracker(s) (if opted in)
 
