@@ -211,6 +211,7 @@ preconditions:
     outcome: PASS
 delegates_to:
   - utils/precondition_gate
+  - utils/business_rule_capture
 description: Generate semantic layer (LookML views, explores, models) from data model design
 argument-hint: <project-folder> [--slice <slice>]
 
@@ -481,6 +482,8 @@ view: employee_pto_summary {
   }
 }
 ```
+
+**Business rules.** Follow `specs/utils/business_rule_capture.md` (wire#478) for every measure, filter or derived column that decides what a number means, before its file is written: cite the rule behind it, or raise one as `assumed`, or stop that item. With no business rules register in the release, note it once in the summary and go on.
 
 ### Step 5: Create the View File
 

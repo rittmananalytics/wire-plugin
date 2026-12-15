@@ -212,6 +212,7 @@ inputs:
 preconditions: dynamic
 delegates_to:
   - utils/precondition_gate
+  - utils/business_rule_capture
 description: Generate dashboards from design and requirements
 argument-hint: <project-folder> [--slice <slice>] [--from-looker <dashboard_ids>] [--import-to <folder_id>]
 
@@ -354,6 +355,12 @@ Matching is case-insensitive and ignores surrounding whitespace and hyphens.
 `type: looker_grid` (a table shows the underlying values without reshaping them), and add the row to
 an `unmapped_tiles` list carried into Step 6 and the output summary. A table showing the right
 numbers is recoverable; a silently-chosen chart type that misrepresents them is not.
+
+### Step 3.5: Business rules
+
+A tile that only shows an existing measure cites nothing new. A tile filter that leaves rows out, a table calculation or a custom measure does.
+
+Follow `specs/utils/business_rule_capture.md` (wire#478) for every measure, filter or derived column that decides what a number means, as each is designed in the steps below and before its file is written: cite the rule behind it, or raise one as `assumed`, or stop that item. With no business rules register in the release, note it once in the summary and go on.
 
 ### Step 4: Generate the dashboard files
 

@@ -229,6 +229,7 @@ delegates_to:
   - utils/stale_artifact_check
   - utils/jira_sync
   - utils/docstore_sync
+  - utils/business_rule_capture
 description: Generate dbt Charts boards, one per warehouse subject area, from the dbt manifest and catalog — a deterministic scaffold inventories the models, the agent designs each board into a dashboard (KPI row with deltas, hero trend, breakdowns, table), dct validates and renders them; --auto runs the design for every subject area without pausing
 argument-hint: <release-folder> [--subject-area <folder>[,<folder>]] [--auto] [--theme <name>] [--currency <symbol>] [--title <text>] [--logo <path>] [--no-warehouse] [--force]
 workload: judgment
@@ -283,7 +284,7 @@ The command is in two halves, and the line between them is fixed:
 | `target/catalog.json` | `dbt docs generate` in that project (Step 3); optional under `warehouse_spend: none` | recommended |
 | `design/visualization_catalog.md`, `design/dashboard_visualization_catalog.csv` | `viz_catalog-generate`, `mockups-generate` | `dashboard_first` |
 | The dashboards section of `requirements/requirements_specification.md` | `requirements-generate` | `full_platform`, `dbt_development` when present |
-| `business_rules/register.md` | `business-rules-generate` | when present: measure names and definitions |
+| `artifacts/business_rules.yaml` | `business-rules-generate` | when present: measure names and definitions |
 | `.wire/conventions/dbt.yml` or the framework default | conventions | always |
 | `.wire/conventions/dbtcharts.yml` or `wire/conventions/dbtcharts.yml` | design conventions: theme, currency, windows, board shape, chart defaults, formats, naming and layout rules | always |
 | `budget.warehouse_spend` | `status.md` | always |
@@ -398,6 +399,8 @@ The orchestrator watches the state files, not the lanes: a lane with no writes f
 4. **Resolve `needs_human`.** For each item decide: chart it (write the query by hand only for these, still through `ref()`), leave it out, or send it back to the dbt work (a fact with no date column is usually a modelling gap). Record the decision. An item with no recorded decision fails validate.
 5. **Follow the convention, the brief and the dbt Charts design skill.** The resolved convention (Step 1, 3a) sets the numbers: KPI count and period, trend months, ranking limit, table limit, layout row splits, chart type per question, format presets, currency handling. `skills/dbtcharts/board-design-brief.md` is the checklist for applying them; `dct skills board-design` and `dct docs` are the reference for chart choice and every field name; never guess a key. Formats go in the family slot (`style.value.format`, `style.number_format`, `style.columns.<col>.format`), money takes the release currency, trends set `axis_x.time_unit: yearmonth` and `axis_y.position: left`. Keep the scaffold's rules that validate depends on: every query reads a model through `{{ ref('...') }}`; no `type: values` inline data; every query and chart carries `notes:`; every KPI has `label:` and every other chart `title:`; the board's `source:` is a name in `dbt_charts.yml`, never a connection.
 6. **Conventions.** Run `scripts/lint_conventions.py --domain dbt` over any model the curation exposed as mis-named; a chart cannot fix a column called `amt`.
+
+**Business rules.** A board's metric or filter that is not an existing dbt measure follows the same rule. Follow `specs/utils/business_rule_capture.md` (wire#478) for every measure, filter or derived column that decides what a number means, before its file is written: cite the rule behind it, or raise one as `assumed`, or stop that item. With no business rules register in the release, note it once in the summary and go on.
 
 ### Step 6: Validate and render
 

@@ -194,6 +194,24 @@ channels, currency conversion, the period boundary, and the remainder that fits
 nowhere. These are where the disagreement actually lives, and a rule agreed
 without them will come back.
 
+### Step 4.5: Code against agreed rules
+
+Once the release is in development, take each `agreed` rule that is built. Show
+the rule's `decision` next to the code of each item that builds it (the
+`implemented_by` entries and the tagged items), and the validate report's Check
+11 findings. Ask the reviewer whether the code does what the rule says.
+
+- It does: add `{release, reviewed_by, date, result: matches}` to the rule's
+  `code_matches_rule`.
+- It does not: add `result: differs` with a `note`, and a `code_errors` entry
+  (`rule_says`, `code_does`, `pr`, `fix_ticket`). Offer to raise the fix ticket.
+  Ask whether the rule or the code is right; if the rule should change, it goes
+  back through Step 3.
+
+List the existing `code_errors` with their fix tickets, and ask whether each is
+still open. Code descriptions that still call an agreed rule "assumed" are fixed
+in the code, not here.
+
 ### Step 5: Record the outcome
 
 Update `status.md`: `artifacts.business_rules.review: approved | changes_requested`,
@@ -202,7 +220,8 @@ rules, record the approver per rule in the register and list all reviewers here.
 
 Approval requires: no `disputed` rule without a named owner and a date, no
 `assumed` rule without a confirmer and a date, no `unknown` rule without an owner
-or an explicit scope exclusion.
+or an explicit scope exclusion, and, once the release is in development, a
+`code_matches_rule` entry for this release on each built `agreed` rule.
 
 Approval does **not** require every rule to be `agreed`. A register that honestly
 carries three disputed rules with owners is worth more than one where they were

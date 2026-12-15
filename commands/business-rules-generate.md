@@ -360,8 +360,25 @@ Field rules:
 | `decision` | The chosen definition, once made |
 | `approver`, `agreed_date` | A named person and a date. Required for `agreed` |
 | `confirmer`, `confirm_by` | Required for `assumed`. Assumptions expire |
-| `implemented_by[]` | dbt models and LookML measures carrying this rule's id |
+| `implemented_by[]` | The code that builds this rule, as `path:field` (`models/wh/schema.yml:net_margin_amount`, `views/sales.view.lkml:gross_sales`) or `path` for a whole file. The record of what is built when the client's code carries no `wire_business_rule` tags |
 | `check` | The query that proves it, generated in Step 7 |
+| `kind` | Optional. `metric_rule` (the default), `design_decision` or `field_source`. See "Decisions that are not metric rules" below |
+| `decision_ref` | Optional. The `D-n` in `decisions.md` when the rule records a design decision |
+| `open_assumptions[]` | Optional, on an `agreed` rule. A part the approver has not confirmed yet: `part`, `confirmer`, `confirm_by` |
+| `code_matches_rule[]` | Written by `/wire:business-rules-validate` Check 11 and the review, never here: `release`, `reviewed_by`, `date`, `result` (`matches` or `differs`), `note` |
+| `code_errors[]` | Where the code does not do what the agreed rule says: `rule_says`, `code_does`, `pr`, `fix_ticket` |
+| `raised` | Set by `scripts/business_rules.py raise` when a build command raised the rule: `by` (command and ticket) and `date` |
+
+**Decisions that are not metric rules.** A question about where a field comes
+from, or a choice recorded only as a design decision in `decisions.md`, becomes
+a rule here once something is built on it: `kind: field_source` or
+`kind: design_decision` (with `decision_ref`), status `assumed` until someone
+confirms it. It then has a `BR-n`, so it is cited, checked and counted with the
+other assumptions. A question that nothing is built on yet stays where it is.
+
+Build commands add `assumed` rules to this register as they go
+(`specs/utils/business_rule_capture.md`, through `scripts/business_rules.py
+raise`). A re-run keeps them and their ids.
 
 ### Step 6: The four statuses
 

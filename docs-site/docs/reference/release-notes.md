@@ -9,6 +9,22 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.20: Business rules captured during the build and checked against the code
+
+**Released**: December 2026
+
+**Build commands ask for the rule behind a new measure** (wire#478). The dbt, semantic layer, dashboards and dbt Charts generate commands now check every new measure, filter or derived column that decides what a number means. Each one cites a rule in the register, or is raised as an `assumed` rule with a decision, a confirmer and a date, or is not written. `scripts/business_rules.py raise` adds the rule with the next id to the register's `.yaml` and `.md`. Under `/wire:work` the new rule id goes in the ticket's plan and record. Before, a measure could ship described in the code as a "working definition" with no rule anywhere.
+
+**Validate finds decisions in the code.** `/wire:business-rules-validate` Check 6 now searches the client code for "assumed", "working definition", "no business rule" and "until <owner> confirms", and fails each one that no `assumed` rule records. Where the client's code carries no `wire_business_rule` tags, the register's `implemented_by` (`path:field`) is the evidence, and the report says so.
+
+**Validate compares agreed rules with their code (Check 11).** Code that still calls an agreed rule "assumed" or "proposed" fails. Once the release is building, each built agreed rule needs a review entry for the release (`code_matches_rule`), written by `/wire:business-rules-review` after a person reads the code against the rule. Code that does not do what the rule says is recorded in `code_errors` with the pull request and a fix ticket.
+
+**Design decisions and field sources get rule ids.** A design decision or a question about where a field comes from that something is built on becomes a rule (`kind: design_decision` with `decision_ref`, or `kind: field_source`), so it is counted with the other assumptions.
+
+**Register path fixed.** `/wire:work`, `dbtcharts-generate` and `agents_schema-generate` read the register at `artifacts/business_rules.yaml`, where `/wire:business-rules-generate` writes it, not `business_rules/register.md`. See [Business rules discovery](../advanced/business-rules.md).
+
+---
+
 ## v4.6.19: Sprint and release review decks
 
 **Released**: December 2026

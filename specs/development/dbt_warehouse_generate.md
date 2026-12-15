@@ -24,6 +24,7 @@ description: Generate dbt warehouse models (_dim/_fact/_agg/_xa) ready for BI co
 argument-hint: <project-folder> [--slice <slice>]
 delegates_to:
   - utils/precondition_gate
+  - utils/business_rule_capture
 ---
 
 # dbt Warehouse Models — Generate
@@ -94,6 +95,10 @@ Warehouse-layer rules:
 - Columns in eight groups, each opened by a Jinja comment: `{# primary key #}`, `{# foreign keys #}`, `{# natural keys #}`, `{# attributes #}`, `{# indexes and ranks #}`, `{# metrics #}`, `{# booleans #}`, `{# temporal #}`.
 - Every model's `config()` `description` opens with `Grain: One row per ...`. Lines up to 120 characters. Last CTE `final`; model ends with `select * from final`.
 - Materialized as a table by the folder config. A model may be `incremental` where the client decides; the client sets the strategy.
+
+### Step 1.6: Business rules
+
+Follow `specs/utils/business_rule_capture.md` (wire#478) for every measure, filter or derived column that decides what a number means, as each is designed in the steps below and before its file is written: cite the rule behind it, or raise one as `assumed`, or stop that item. With no business rules register in the release, note it once in the summary and go on.
 
 ### Step 2: Generate Dimension Tables
 

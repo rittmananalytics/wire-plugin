@@ -40,7 +40,7 @@ So what does a rule in the register look like? Each one carries the fields below
 | `variants[]` | Every competing definition, each with its `source` and `object`. A variant with no `object` does not enter the register |
 | `disagreement` | What they actually differ on. Not "definitions vary" |
 | `decision`, `approver`, `agreed_date` | The choice and who made it |
-| `implemented_by[]` | The dbt models and LookML measures carrying this rule's id |
+| `implemented_by[]` | The code that builds the rule, as `path:field`. The record of what is built when the client's code carries no tags |
 | `check` | The query that proves it |
 
 ## The four statuses
@@ -90,6 +90,23 @@ models:
 `business-rules-validate` then checks in both directions: every `agreed` rule has an implementation once the release is building, and every citation names a rule that exists. A citation to a missing id usually means a rule was renumbered, which the register forbids, so the same check catches the renumbering as well as the missing implementation.
 
 `wire/scripts/lint_conventions.py` checks the citation format, at warning severity and only where a citation is present, so that a project which has not opted in is never flagged.
+
+## New measures during the build, and code that drifts from a rule
+
+A decision can reach the code without passing through the register: a new ratio described as a "working definition", a filter added in a ticket. Since 4.6.20 (wire#478) three things catch this.
+
+**Build commands ask.** `dbt-*-generate`, `semantic_layer-generate`, `dashboards-generate` and `dbtcharts-generate` check every new measure, filter or derived column that decides what a number means (`specs/utils/business_rule_capture.md`). Each one cites a rule, or is raised as an `assumed` rule with a decision, a confirmer and a date, or is not written. `scripts/business_rules.py raise` adds the rule with the next id to the register's `.yaml` and `.md`. Under `/wire:work` the new id goes in the ticket's plan and record.
+
+**Validate reads the code for decisions.** Check 6 now has a third direction: it searches the client code for "assumed", "working definition", "no business rule" and "until <owner> confirms", and fails each one whose code item does not cite an `assumed` rule. Where the client's code carries no tags, the register's `implemented_by` is the evidence, and the report says so.
+
+**Validate compares agreed rules with their code (Check 11).** Code that still calls an agreed rule "assumed" or "proposed" fails. Once the release is building, each built agreed rule needs a `code_matches_rule` entry for the release, written at review after a person reads the code against the rule. A `differs` result needs a `code_errors` entry (what the rule says, what the code does, the pull request, the fix ticket).
+
+A design decision or a field-source question that something is built on also gets a rule id (`kind: design_decision` with `decision_ref: D-n`, or `kind: field_source`), so it is counted with the other assumptions.
+
+```bash
+python3 scripts/business_rules.py markers 02-sales --code ../client-repo
+python3 scripts/business_rules.py agreement 02-sales --code ../client-repo --release-id 02-sales --development
+```
 
 ## Reconciliation, before the build rather than after
 

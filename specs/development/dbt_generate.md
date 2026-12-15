@@ -23,6 +23,7 @@ preconditions: dynamic
 auto_validate: false          # validate runs dbt test (or the dbt Cloud API equivalent) against the real warehouse
 delegates_to:
   - utils/precondition_gate
+  - utils/business_rule_capture
 description: Generate dbt models following layered architecture (staging → integration → warehouse)
 argument-hint: <project-folder> [--slice <slice>]
 
@@ -155,6 +156,10 @@ command takes `--slice <slice>` and reads and writes the slice's models, seeds, 
 - Note any `form_choices:` keys that apply, and the `decisions.md` entry behind each
 
 **Convention file for the lint step (Step 8.6):** the project's `.wire/conventions/dbt.yml` if present, else the plugin's `conventions/dbt.yml`.
+
+### Step 1.6: Business rules
+
+Follow `specs/utils/business_rule_capture.md` (wire#478) for every measure, filter or derived column that decides what a number means, as each is designed in the steps below and before its file is written: cite the rule behind it, or raise one as `assumed`, or stop that item. With no business rules register in the release, note it once in the summary and go on.
 
 ### Step 2: Determine dbt Project Location
 

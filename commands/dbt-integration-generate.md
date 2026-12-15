@@ -210,6 +210,7 @@ description: Generate dbt integration-layer models (int_<group>__) applying busi
 argument-hint: <project-folder> [--slice <slice>]
 delegates_to:
   - utils/precondition_gate
+  - utils/business_rule_capture
 ---
 
 # dbt Integration Models — Generate
@@ -280,6 +281,10 @@ Integration-layer rules:
 - Aggregated columns lead with the function: `sum_invoice_line_item_amount`, `max_by_activity_user_name`.
 - Columns in eight groups, each opened by a Jinja comment: `{# primary key #}`, `{# foreign keys #}`, `{# natural keys #}`, `{# attributes #}`, `{# indexes and ranks #}`, `{# metrics #}`, `{# booleans #}`, `{# temporal #}` (omit groups the model does not have).
 - Every model's `config()` `description` opens with `Grain: One row per ...`. Lines up to 120 characters. Last CTE `final`; model ends with `select * from final`. A CTE that removes rows carries a comment saying why.
+
+### Step 1.6: Business rules
+
+Follow `specs/utils/business_rule_capture.md` (wire#478) for every measure, filter or derived column that decides what a number means, as each is designed in the steps below and before its file is written: cite the rule behind it, or raise one as `assumed`, or stop that item. With no business rules register in the release, note it once in the summary and go on.
 
 ### Step 2: Generate Intermediate Models (if needed)
 

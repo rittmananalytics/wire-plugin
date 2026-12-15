@@ -24,6 +24,7 @@ description: Generate dbt staging models (stg_) that clean and standardize raw s
 argument-hint: <project-folder> [--slice <slice>]
 delegates_to:
   - utils/precondition_gate
+  - utils/business_rule_capture
 ---
 
 # dbt Staging Models — Generate
@@ -122,6 +123,12 @@ Primary and foreign keys are not created in staging. They are created in the war
 - Filtering is limited to correctness (deduplication, rows known to be erroneous). Population and grain are preserved.
 - Nested records are flattened. Repeated fields are carried through unchanged unless queried downstream.
 - Single-row derivations are allowed. Repeated logic becomes a macro (`macros/macro__<name>.sql`, described in `macros/_schema_macros.yml`).
+
+### Step 2.5: Business rules
+
+Staging renames and casts; most of it needs no rule. A filter that leaves rows out (test or cancelled records) or a column that classifies does.
+
+Follow `specs/utils/business_rule_capture.md` (wire#478) for every measure, filter or derived column that decides what a number means, as each is designed in the steps below and before its file is written: cite the rule behind it, or raise one as `assumed`, or stop that item. With no business rules register in the release, note it once in the summary and go on.
 
 ### Step 3: Determine dbt Project Location
 
