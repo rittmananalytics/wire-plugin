@@ -9,6 +9,18 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.22: /wire:upgrade queued once per repository, and only after a status template change
+
+**Released**: December 2026
+
+**Worktrees no longer queue the upgrade again** (wire#482). The Wire mod queues `/wire:upgrade` at session start once per repository per plugin version. It kept that mark per folder, so each new git worktree of a repository queued the upgrade again. The mark is now kept per repository (`git rev-parse --git-common-dir`), so all worktrees share it.
+
+**Queued only when there is something to add.** The mod used to call a release behind whenever its `wire_plugin_version` was older than the plugin, so every plugin update queued an upgrade that usually found nothing to add. It now compares with the status schema version: the last plugin version that changed a status template, recorded in `wire/TEMPLATES/status_schema.json` and set by the release script when a template changes. This release changes no template, so a release last upgraded at 4.6.6 or later is not queued.
+
+**An off switch.** The plugin option "Queue /wire:upgrade at session start", or `WIRE_AUTO_UPGRADE=false`, stops the queuing. The session note still names releases that need the upgrade.
+
+---
+
 ## v4.6.21: Airflow secrets rule, DAG factories and changing existing DAGs
 
 **Released**: December 2026

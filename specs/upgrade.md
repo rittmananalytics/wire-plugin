@@ -51,13 +51,18 @@ What it does not do:
 
 `--from-mod` is how the Wire mod (Claude Code, 4.5.2 and later, wire#400)
 queues this command at session start when a release's `wire_plugin_version`
-is older than the plugin or absent: the arguments after the flag are the
-release folders to upgrade, in that order. Step 1's question is skipped; every
-other step runs as typed, including the confirmation before anything is
-written, one release at a time. The mod queues it once per repository per
-plugin version, only in an interactive session on the main loop, and leaves
-out a release another person holds with a live claim; declining here is
-recorded nowhere, and the mod does not ask again until the plugin changes.
+is absent or older than the status schema version: the last plugin version
+that changed a status template (`wire/TEMPLATES/status_schema.json`, 4.6.22
+and later, wire#482; before 4.6.22 the mod compared with the plugin's own
+version). The arguments after the flag are the release folders to upgrade, in
+that order. Step 1's question is skipped; every other step runs as typed,
+including the confirmation before anything is written, one release at a time.
+The mod queues it once per repository per plugin version (every git worktree
+of a repository shares the mark), only in an interactive session on the main
+loop, and leaves out a release another person holds with a live claim;
+declining here is recorded nowhere, and the mod does not ask again until the
+plugin changes. The mod's `autoUpgrade` option, or `WIRE_AUTO_UPGRADE=false`,
+stops the queuing; the session note still names the releases.
 
 ## Prerequisites
 

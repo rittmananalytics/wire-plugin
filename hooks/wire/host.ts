@@ -10,6 +10,7 @@ export type Options = {
   context?: boolean
   lintOnWrite?: boolean
   driftWatch?: boolean
+  autoUpgrade?: boolean
   contextLines?: number
 }
 

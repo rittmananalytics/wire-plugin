@@ -1,7 +1,7 @@
 {
   "name": "wire",
   "description": "The Wire Framework \u2014 AI-accelerated data platform delivery for the full lifecycle: requirements, design, development, testing, deployment, enablement",
-  "version": "4.6.21",
+  "version": "4.6.22",
   "author": {
     "name": "Rittman Analytics",
     "email": "hello@rittmananalytics.com"
@@ -52,6 +52,12 @@
       "title": "Drift watch (experimental)",
       "description": "Every eight turns once the context passes 50 percent, ask the model one tool-less question: which recent instructions contradict a ruling in decisions.md. Costs one forked request each time. WIRE_DRIFT_WATCH=true also turns it on.",
       "default": false
+    },
+    "autoUpgrade": {
+      "type": "boolean",
+      "title": "Queue /wire:upgrade at session start",
+      "description": "When a release's status.md predates the last status schema change, run /wire:upgrade as the first turn of an interactive session, once per repository (all its git worktrees) per plugin version. Off: the session note still names the releases. WIRE_AUTO_UPGRADE=false also turns it off.",
+      "default": true
     }
   }
 }

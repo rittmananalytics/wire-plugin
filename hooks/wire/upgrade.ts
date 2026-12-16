@@ -125,6 +125,41 @@ export type UpgradeReport = {
 
 export const QUEUED_STORE_KEY = 'upgradeQueued'
 
+/**
+ * True when a release needs /wire:upgrade: never stamped, or stamped before the
+ * last plugin version that changed the status templates (wire#482). A plugin
+ * release that changes no template queues nothing. An unreadable schema
+ * version (the source tree's placeholder) calls only an unstamped release behind.
+ */
+export function needsUpgrade(recorded: string | null, schemaVersion: string): boolean {
+  return recorded === null || compareVersions(recorded, schemaVersion) < 0
+}
+
+/**
+ * The key the queue mark is stored under: the repository, not the folder, so
+ * every git worktree of one repository shares it (wire#482). `commonDir` is
+ * the output of `git rev-parse --git-common-dir` (absolute, or relative to
+ * `cwd` on a git older than 2.31's --path-format); null or blank, outside git,
+ * gives `cwd`.
+ */
+export function repoKeyOf(commonDir: string | null, cwd: string): string {
+  const dir = (commonDir ?? '').trim()
+  if (!dir) {
+    return cwd
+  }
+  const joined = dir.startsWith('/') || /^[A-Za-z]:[\\/]/.test(dir) ? dir : `${cwd.replace(/\/+$/, '')}/${dir}`
+  // Normalise ./ and ../ so the main worktree's relative answer and a linked
+  // worktree's absolute one give the same key.
+  const parts: string[] = []
+  for (const part of joined.split('/')) {
+    if (part === '' && parts.length > 0) continue
+    if (part === '.') continue
+    if (part === '..') { if (parts.length > 1) parts.pop(); continue }
+    parts.push(part)
+  }
+  return parts.join('/') || '/'
+}
+
 /** The prompt that upgrades `releases` in order through the real command. */
 export function upgradePrompt(releases: readonly string[]): string {
   return `/wire:upgrade --from-mod ${releases.join(' ')}`
@@ -142,7 +177,7 @@ export function upgradeNote(r: UpgradeReport, pluginVersion: string): string | n
     const tail = r.queued
       ? `The next turn runs \`${r.queued}\`, which shows the status.md changes and asks before writing them.`
       : 'Run /wire:upgrade <release> for each; it shows the status.md changes and asks before writing them.'
-    lines.push(`- Releases last upgraded before Wire ${pluginVersion}: ${r.behind.map(b => `${b.release} (${b.version})`).join(', ')}. ${tail}`)
+    lines.push(`- Releases whose status.md predates the Wire ${pluginVersion} status schema: ${r.behind.map(b => `${b.release} (${b.version})`).join(', ')}. ${tail}`)
   }
   if (r.heldElsewhere.length > 0) {
     lines.push(`- Not queued: ${r.heldElsewhere.join(', ')} (held by another person's live session; upgrade it from that session, or after their claim lapses).`)

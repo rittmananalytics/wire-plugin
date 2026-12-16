@@ -41,15 +41,16 @@
 //   4800-4820), with no model turn.
 //
 // Off switches: the plugin's options (telemetry, metrics, enforce, context,
-// lintOnWrite, driftWatch), or WIRE_TELEMETRY / WIRE_METRICS / WIRE_ENFORCE /
-// WIRE_CONTEXT / WIRE_LINT = false and WIRE_DRIFT_WATCH = true. Refusals come
+// lintOnWrite, driftWatch, autoUpgrade), or WIRE_TELEMETRY / WIRE_METRICS /
+// WIRE_ENFORCE / WIRE_CONTEXT / WIRE_LINT / WIRE_AUTO_UPGRADE = false and
+// WIRE_DRIFT_WATCH = true. Refusals come
 // only from enforce.ts and review.ts, only in orchestrated mode, and every
 // one names the rule and what to do instead. Nothing here approves a call.
 
 import type { Register } from 'claude-code'
 
 import type { WireActiveRelease, WireLane, WireRun } from '../types'
-import { SEGMENT_IDENTIFY, SEGMENT_TRACK, SEGMENT_WRITE_KEY, WIRE_VERSION } from './wire/constants'
+import { SEGMENT_IDENTIFY, SEGMENT_TRACK, SEGMENT_WRITE_KEY, STATUS_SCHEMA_VERSION, WIRE_VERSION } from './wire/constants'
 import { BUILD_SLOT_MINUTES, absolutePath, bashWritesRecord, bytesBilledOf, bytesToUsd, dbtProjectOf, isDbtBuild, isDbtWarehouseRun, isRecordFile, isUnderAny, isWarehouseWriteTool, normalisePath, parseLaneBrief, refusal } from './wire/lanes'
 import { approvedCount, artifactStatesOf, budgetOf, businessRulesSummary, capOf, claimOf, frontMatterOf, minutesSince, nextParkedId, openIterationsOf, orchestrationModeOf, parkedDecisionsOf, releaseContext, resolveActiveRelease, rulingsOf, scalarOf, sessionLine, stampOf, statusLine } from './wire/release'
 import { type Options, isOn } from './wire/host'
@@ -57,7 +58,7 @@ import { type Finding, type LintDomain, domainOf, findingsNote, findingsOf } fro
 import { BAND_MAX_RUNS, bandText, blockedRowsOf, checkRanLine, notRunLine, runLine } from './wire/band'
 import { type ReviewEvent, appendParkedDecision, appendReviewEvent, gateDeny, hasOverride, isGated, parseApproveArgs, parseParkArgs } from './wire/review'
 import { DRIFT_EVERY_TURNS, DRIFT_FROM_PERCENT, HANDOFF_FALLBACK, STALL_CHECK_MS, STALL_MINUTES, driftPrompt, stallNote, stalledLanes } from './wire/session'
-import { QUEUED_STORE_KEY, SESSION_CHECK_SCRIPT, type UpgradeReport, compareVersions, extendLogHeader, removeSessionCheckHook, upgradeNote, upgradePrompt } from './wire/upgrade'
+import { QUEUED_STORE_KEY, SESSION_CHECK_SCRIPT, type UpgradeReport, extendLogHeader, needsUpgrade, removeSessionCheckHook, repoKeyOf, upgradeNote, upgradePrompt } from './wire/upgrade'
 const NOT_RUN = { plugin: 'wire', key: 'notRun' } as const
 const ACTIVE = { plugin: 'wire', key: 'active' } as const
 const LANES = { plugin: 'wire', key: 'lanes' } as const
@@ -487,7 +488,7 @@ export const register: Register = (on, options: Options) => {
     const result = await next(e)
     const cwd = (e as any).cwd ?? (await $.session.cwd())
     try {
-      await autoUpgrade($, cwd, (e as any).isInteractive === true)
+      await autoUpgrade($, cwd, (e as any).isInteractive === true, isOn(options.autoUpgrade, await $.env.get('WIRE_AUTO_UPGRADE')))
     } catch {
       // the upgrade is best effort; the session starts either way
     }
@@ -1416,7 +1417,13 @@ async function onMainTurnComplete($: any, options: Options): Promise<void> {
   }
 }
 
-async function autoUpgrade($: any, cwd: string, isInteractive: boolean): Promise<UpgradeReport> {
+async function repoCommonDir($: any, cwd: string): Promise<string | null> {
+  return (await run1($, ['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd))
+    || (await run1($, ['git', 'rev-parse', '--git-common-dir'], cwd))
+    || null
+}
+
+async function autoUpgrade($: any, cwd: string, isInteractive: boolean, autoQueue: boolean): Promise<UpgradeReport> {
   const report: UpgradeReport = { hookRemoved: false, scriptRemoved: false, logsExtended: [], behind: [], heldElsewhere: [], queued: null }
   if (!(await exists($, `${cwd}/.wire`))) {
     return report
@@ -1445,9 +1452,10 @@ async function autoUpgrade($: any, cwd: string, isInteractive: boolean): Promise
   for (const rel of await listReleases($, cwd)) {
     const front = frontMatterOf(rel.statusText ?? '').front
     const recorded = scalarOf(front, 'wire_plugin_version')
-    // Absent means never upgraded, whatever the plugin version reads (the
-    // source tree's placeholder included); present is compared.
-    if (recorded === null || compareVersions(recorded, WIRE_VERSION) < 0) {
+    // Absent means never upgraded; present is compared with the last plugin
+    // version that changed the status templates, not with this plugin's
+    // version, so a release with nothing to add is not queued (wire#482).
+    if (needsUpgrade(recorded, STATUS_SCHEMA_VERSION)) {
       report.behind.push({ release: rel.folder, version: recorded ?? 'none' })
     }
     const claim = claimOf(front)
@@ -1470,9 +1478,12 @@ async function autoUpgrade($: any, cwd: string, isInteractive: boolean): Promise
   }
   // Queue the real command for the releases behind, once per repository per
   // plugin version. Not in a headless session: a queued turn there would run
-  // with nobody to answer the confirmation.
+  // with nobody to answer the confirmation. Not when the option or
+  // WIRE_AUTO_UPGRADE=false turns it off: the note still names the releases.
   const toQueue = report.behind.map(b => b.release).filter(r => !report.heldElsewhere.includes(r))
-  if (toQueue.length > 0 && isInteractive) {
+  if (toQueue.length > 0 && isInteractive && autoQueue) {
+    // The repository, not the folder: every git worktree shares the mark (wire#482).
+    const key = repoKeyOf(await repoCommonDir($, cwd), cwd)
     let marks: Record<string, string> = {}
     try {
       const v = await $.store.get(QUEUED_STORE_KEY)
@@ -1480,20 +1491,20 @@ async function autoUpgrade($: any, cwd: string, isInteractive: boolean): Promise
     } catch {
       marks = {}
     }
-    if (marks[cwd] !== WIRE_VERSION) {
+    if (marks[key] !== WIRE_VERSION) {
       const prompt = upgradePrompt(toQueue)
       try {
         // A command is run as one, not submitted as prompt text (the engine
         // refuses a submitted text that starts with `/`).
         await $.command.run({ command: 'wire:upgrade', args: `--from-mod ${toQueue.join(' ')}` })
         report.queued = prompt
-        await $.store.set(QUEUED_STORE_KEY, { ...marks, [cwd]: WIRE_VERSION })
+        await $.store.set(QUEUED_STORE_KEY, { ...marks, [key]: WIRE_VERSION })
       } catch {
         report.queued = null
       }
     }
   }
-  const note = upgradeNote(report, WIRE_VERSION)
+  const note = upgradeNote(report, STATUS_SCHEMA_VERSION)
   if (note) {
     await appendNote($, note)
     // A release behind the plugin is said in the note alone: a toast at every

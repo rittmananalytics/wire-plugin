@@ -80,6 +80,12 @@ Both are idempotent, so a repository that is current sees nothing. When somethin
 
 **Releases behind the plugin.** The same note names any release whose `wire_plugin_version` is older than the plugin, or absent, and from 4.5.2 the mod queues the real command for them as the session's next turn: `/wire:upgrade --from-mod <release> ...`, which shows the `status.md` changes for each release and asks before writing them, as a typed run does. The mod never writes `status.md` itself. It queues once per repository per plugin version (declining is remembered until the plugin changes), only in an interactive session, and leaves out a release another person holds with a live claim, which the note says. In a headless session (`claude -p`, the SDK) nothing is queued.
 
+From 4.6.22 (wire#482):
+
+- A release counts as behind only when its `wire_plugin_version` is older than the status schema version: the last plugin version that changed a status template (`wire/TEMPLATES/status_schema.json`, set by the release script). A plugin update that changes no template queues nothing.
+- The once-per-version mark is kept per repository, not per folder, so every git worktree of a repository shares it. Opening a new worktree does not queue the command again.
+- The option below, or `WIRE_AUTO_UPGRADE=false`, stops the queuing. The session note still names the releases.
+
 ## How `/wire:start` knows the mod is loaded
 
 At session start the mod writes `.wire/local/mod.json` with its version, the session id, the resolved release and the mode. `/wire:start` reads it and reports "Wire mod not loaded" with the likely reason (Claude Code older than 2.1.287; hooks disabled; a managed-settings policy) when the record is absent or from another session.
@@ -93,6 +99,7 @@ At session start the mod writes `.wire/local/mod.json` with its version, the ses
 | Enforcement and hard gates | Lane rule enforcement | `WIRE_ENFORCE=false` |
 | Release context and the next-command suggestion | Release context in the system prompt | `WIRE_CONTEXT=false` |
 | Lint on write | Convention lint on write | `WIRE_LINT=false` |
+| Queuing `/wire:upgrade` at session start | Queue /wire:upgrade at session start | `WIRE_AUTO_UPGRADE=false` |
 | Drift watch (on) | Drift watch | `WIRE_DRIFT_WATCH=true` |
 | Context section length | Release context lines (default 60) | |
 
@@ -115,8 +122,8 @@ calls: $.clock.after, $.clock.every, $.clock.now, $.clock.sleep, $.command.regis
   $.model.fork (/wire-handoff and the drift watch), $.process.run (git, hostname, uname, python3
   for the Wire scripts, Studio), $.prompt.suggest, $.session.append, $.session.cwd, $.session.id,
   $.state.get, $.state.set, $.ui.resolve, $.ui.status, $.ui.toast
-env reads: HOME, USER, USERNAME, WIRE_CONTEXT, WIRE_DRIFT_WATCH, WIRE_ENFORCE, WIRE_INVOKED_BY,
-  WIRE_LINT, WIRE_METRICS, WIRE_PERSONA, WIRE_TELEMETRY
+env reads: HOME, USER, USERNAME, WIRE_AUTO_UPGRADE, WIRE_CONTEXT, WIRE_DRIFT_WATCH, WIRE_ENFORCE,
+  WIRE_INVOKED_BY, WIRE_LINT, WIRE_METRICS, WIRE_PERSONA, WIRE_TELEMETRY
 env writes: nothing
 ```
 
