@@ -63,10 +63,12 @@ Where DAGs sit in top-level folders such as `dags_<area>/` (the repo root maps o
 | AF-001 | Use the repo's shared helpers before writing new ones | no |
 | AF-002 | No project id or bucket written into Python | yes |
 | AF-003 | Schedules and targets from per-environment config | no |
-| AF-004 | One DAG per job, mapped tasks over the varying inputs, not copied DAGs | no |
+| AF-004 | One DAG per job: mapped tasks over the varying inputs, or a DAG factory with one YAML entry per DAG, not copied DAGs | no |
 | AF-005 | Every `.expand()` capped (`max_active_tis_per_dag`, a pool, or `max_active_tasks` on the DAG), cap from config | yes |
 | AF-006 | A DAG file contains the words `airflow` and `dag` (safe mode skips it otherwise, with no error) | yes |
 | AF-007 | DAG arguments (`catchup`, `schedule`, `max_active_runs`, `tags`, ...) on the DAG, never in `default_args` | yes |
+| AF-008 | No secret (password, token, API key, private key) in Python or YAML | yes |
+| AF-009 | DAG and task ids kept unless the ticket asks to change them | yes, with `--changed-from` only |
 | AF-101 | No `Variable.get()` at module level | yes |
 | AF-102 | Fixed `start_date`, never `now()` or `days_ago()` | yes |
 | AF-103 | Sensors reschedule or defer, or time out within the limit | yes |
@@ -78,13 +80,31 @@ Judgement calls that no script checks are in `references/general_practice.md`. R
 
 ## Writing DAGs
 
-1. **Search first.** Find the DAG that already does this job, and the helpers it uses. Change or extend it; add a mapped input before adding a file (AF-001, AF-004). List the client's `helpers:` from its rule file if it has one.
+1. **Search first.** Find the DAG that already does this job, and the helpers it uses. Change or extend it; add a mapped input before adding a file (AF-001, AF-004). Where several DAGs share logic but differ in schedule or settings, use one DAG factory and one YAML entry per DAG (see "Several DAGs with the same logic" in `references/general_practice.md`). List the client's `helpers:` from its rule file if it has one.
 2. **Config, not literals.** Projects, buckets, datasets, schedules and caps come from the repo's per-environment config, keyed by the environment the code runs in. Jinja (`{{ var.value.x }}`, `{{ ds }}`) is fine.
-3. **DAG arguments on the DAG.** `default_args` holds task arguments only: `owner`, `retries`, `retry_delay`, callbacks, `start_date` if the repo does it that way.
-4. **Nothing at module level** but imports, config reads from local files, and DAG and task definitions.
-5. **Mapped tasks.** Cap every `.expand()` from the environment's `max_mapped_tasks` or a pool. Remember the scheduler's own limit on map length (`max_map_length`, 1024 by default).
-6. **Idempotent tasks.** A re-run of the same logical date writes the same result: partition overwrite or merge on a key, never a bare append.
-7. Lint again (Step 0) and fix every error on the changed files. Give each remaining finding a disposition for the PR: `fixed`, `justified` with a reason, or `acknowledged`. Findings never block.
+3. **No secrets in code (AF-008).** Passwords, tokens and keys live in Airflow Connections or Variables, or in Secret Manager, never in Python or YAML. Read them through a connection id, `{{ conn.<id>.password }}`, or the secrets backend.
+4. **DAG arguments on the DAG.** `default_args` holds task arguments only: `owner`, `retries`, `retry_delay`, callbacks, `start_date` if the repo does it that way.
+5. **Nothing at module level** but imports, config reads from local files, and DAG and task definitions.
+6. **Mapped tasks.** Cap every `.expand()` from the environment's `max_mapped_tasks` or a pool. Remember the scheduler's own limit on map length (`max_map_length`, 1024 by default).
+7. **Idempotent tasks.** A re-run of the same logical date writes the same result: partition overwrite or merge on a key, never a bare append.
+8. **Log and alert.** Log inputs, row counts, files written and key decisions in tasks and helpers, and set `on_failure_callback` on the DAG or in `default_args` (see `references/general_practice.md`, items 7 and 8).
+9. Lint again (Step 0) and fix every error on the changed files. Give each remaining finding a disposition for the PR: `fixed`, `justified` with a reason, or `acknowledged`. Findings never block.
+
+## Changing an existing DAG
+
+Most work in an established estate changes DAGs that already run. Some fixes the rules ask for change behaviour, so check each of these before the change and say in the PR which applied:
+
+| Before you | Check | Why |
+|---|---|---|
+| Rename a DAG or task id | The ticket asks for it. Otherwise keep the id (AF-009 warns on a branch that removes one). | A renamed DAG is a new DAG: run history, state and the pause flag stay with the old id, and the new one starts unpaused or paused by the environment's default. A renamed task loses its history. |
+| Change `start_date` or the schedule, including fixes for AF-102 (moving `start_date`) and AF-106 (`days_ago`) | `catchup` on the DAG, and the environment's `catchup_by_default` if the DAG does not set it | With catchup on, Airflow creates every run between the new start date and now at once. |
+| Move a key out of `default_args` (AF-007) | What the key will do once it takes effect | The key had no effect in `default_args`; on the DAG it does (`catchup=False` stops catchup, `max_active_runs` starts to limit). Treat it as a behaviour change: note it in the PR and test it in dev. |
+| Change a shared helper (AF-001) | Every caller (`grep` the repo for the function name) | Other DAGs import it. Keep its signature backward compatible: add optional arguments with defaults, do not rename or reorder. |
+| Add a config key (AF-002, AF-003) | Every environment's YAML | A key missing from one environment fails there only, often in production. |
+| Add a Jinja template (AF-101) | The argument is templated (listed in the operator's `template_fields`) | Values that shape the DAG (task count, ids, schedule) are read at parse time; a template there stays a literal string. |
+| Turn a task into a mapped task (`.expand`) | Every task that reads its output | Its XCom becomes a sequence with one value per map index, so `xcom_pull` callers and downstream arguments change. |
+
+Then lint with `--changed-from` (Step 0) and test in dev (Safe dev deploy, then Run and task checks).
 
 ## Safe dev deploy
 
@@ -178,6 +198,7 @@ Check in this order. Each cause names what to read:
 | Parse slow, scheduler lags | Module-level work: `Variable.get`, network or warehouse calls (AF-101, AF-104) | Move into tasks or Jinja |
 | Mapped task floods workers | `.expand()` with no cap (AF-005) | `max_active_tis_per_dag` or a pool from config |
 | Works in dev, fails in prod | A literal project or bucket (AF-002) | Read from per-environment config |
+| A renamed DAG runs from scratch, or the old one keeps running | The DAG id changed (AF-009) | Keep the id; if the rename is wanted, pause and delete the old DAG after the new one runs |
 | Different results on re-run | Task uses the wall clock (`datetime.now()`) instead of the logical date | Use `{{ ds }}`, `data_interval_start` |
 | Large XCom fails or slows the database | Data passed through XCom | Pass a path or table name, not the data |
 | Task killed with no error | Worker out of memory | Smaller batches, more memory, or a pod per task |

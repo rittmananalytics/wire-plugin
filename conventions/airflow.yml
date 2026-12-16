@@ -19,9 +19,9 @@ description: >
 # severity.
 
 scope: >
-  Files: .py (ast checks and file_content rules), .yml, .yaml and .sql
-  (file_content rules only). Folders skipped: hidden folders, target,
-  node_modules, logs, __pycache__.
+  Files: .py (ast checks and file_content rules), .yml and .yaml
+  (file_content rules and AF-008), .sql (file_content rules only).
+  Folders skipped: hidden folders, target, node_modules, logs, __pycache__.
 
 # ----------------------------------------------------------------------
 # Structure: how DAGs and helpers are organised
@@ -35,9 +35,9 @@ structure:
 
   - id: AF-004
     name: one_dag_per_job
-    description: "One DAG per job, with mapped tasks (.expand) over the varying inputs, not one copied DAG file per table, source or country."
+    description: "One DAG per job, not one copied DAG file per table, source or country. Mapped tasks (.expand) over inputs that vary within one schedule. Where DAGs share logic but differ in schedule or settings (dbt runs on different schedules), one DAG factory in a shared module and one YAML entry per DAG: adding a DAG means adding a YAML entry, not copying a file."
     severity: warning
-    note: "Advisory. The agent compares new DAG files with existing ones for near copies."
+    note: "Advisory. The agent compares new DAG files with existing ones for near copies. The factory pattern is in the skill's references/general_practice.md."
 
   - id: AF-006
     name: dag_file_safe_mode_words
@@ -59,6 +59,13 @@ structure:
     applies_to: new_and_changed
     note: "start_date is left out: Airflow 2 applies a start_date in default_args to each task, and it is a common, working pattern."
 
+  - id: AF-009
+    name: ids_unchanged
+    description: "Keep DAG and task ids unless the ticket asks to change them. A renamed DAG is a new DAG: its run history, state and pause flag stay with the old id. A renamed task loses its history."
+    check: ids_unchanged
+    severity: warning
+    note: "Runs only with --changed-from: compares the ids in the base version of the changed and deleted .py files with the branch versions, across files, so a DAG that moves file gives no finding. Ids built at run time (from config or a loop) are not judged. A rename the ticket asks for is given a disposition in the PR."
+
 # ----------------------------------------------------------------------
 # Configuration: environment values live in config, not in code
 # ----------------------------------------------------------------------
@@ -72,6 +79,17 @@ configuration:
     severity: error
     applies_to: new_and_changed
     note: "A Jinja template ('{{ ... }}') is not a literal value. A client adds patterns that match its own project names in its airflow.yml."
+
+  - id: AF-008
+    name: no_secrets_in_code
+    description: "No secret in Python or YAML: no literal password, token, API key, client secret or private key. Secrets live in Airflow Connections or Variables, or in Secret Manager (directly or as Airflow's secrets backend)."
+    check: literal_secret
+    keyword_names: [password, passwd, token, api_key, apikey, secret, client_secret, private_key, access_key, secret_key]
+    literal_patterns: ['-----BEGIN [A-Z ]*PRIVATE KEY-----', '\bAIza[0-9A-Za-z_-]{35}\b']
+    reference_patterns: ['^projects/[^/]+/secrets/']
+    severity: error
+    applies_to: new_and_changed
+    note: "Matches a keyword, variable, dict key or YAML key whose name is one of keyword_names or ends with one after an underscore (db_password), when it holds a non-empty literal. A name that only refers to a secret (secret_id, password_var, token_conn_id) does not match. Jinja ('{{ ... }}'), '${...}' and a Secret Manager path are not literal values. Findings never print the value."
 
   - id: AF-003
     name: no_literal_schedule_or_target

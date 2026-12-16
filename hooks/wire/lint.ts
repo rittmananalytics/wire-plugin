@@ -23,7 +23,7 @@ export function domainOf(path: string, text: string | null): LintDomain | null {
   if (/(^|\/)models\/.*\.(sql|ya?ml)$/.test(p)) {
     return 'dbt'
   }
-  if (/(^|\/)dags\/.*\.py$/.test(p)) {
+  if (/(^|\/)dags\/.*\.(py|ya?ml)$/.test(p)) {
     return 'airflow'
   }
   return null

@@ -754,12 +754,18 @@ class Scope:
       changed      worked out from git (--changed-from <ref>)
       unknown      no scope given, or git could not answer"""
 
-    def __init__(self, mode, base=None, changed=None, added=None, note=None, lines=None):
+    def __init__(self, mode, base=None, changed=None, added=None, note=None, lines=None,
+                 root=None, merge_base=None, deleted=None):
         self.mode = mode
         self.base = base
         self.changed = changed or set()
         self.added = added or set()
         self.note = note
+        # The repository root, the merge-base commit and the files the branch
+        # deleted, for checks that compare a file with its base version (AF-009).
+        self.root = root
+        self.merge_base = merge_base
+        self.deleted = deleted or set()
         # realpath -> set of line numbers changed on the branch, for files
         # changed but not added (wire#441). A changed file missing here is
         # treated as wholly changed.
@@ -798,10 +804,13 @@ def git_scope(path, base_ref):
         return Scope("unknown", base=base_ref,
                      note=f"git could not work out changed files ({detail.strip()}); "
                           "new-and-changed rules report as warnings")
-    changed, added = set(), set()
+    changed, added, deleted = set(), set(), set()
     for line in diff.splitlines():
         status, _, name = line.partition("\t")
-        if not name or status.startswith("D"):
+        if not name:
+            continue
+        if status.startswith("D"):
+            deleted.add(os.path.realpath(os.path.join(root, name)))
             continue
         full = os.path.realpath(os.path.join(root, name))
         changed.add(full)
@@ -813,7 +822,8 @@ def git_scope(path, base_ref):
             changed.add(full)
             added.add(full)
     lines = {f: ls for f, ls in changed_lines(hunks, root).items() if f in changed and f not in added}
-    return Scope("changed", base=base_ref, changed=changed, added=added, lines=lines)
+    return Scope("changed", base=base_ref, changed=changed, added=added, lines=lines,
+                 root=root, merge_base=merge_base, deleted=deleted)
 
 
 _HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
@@ -1462,6 +1472,166 @@ def af_deprecated_import(rule, tree, text, filepath):
     return findings
 
 
+# AF-008 (wire#483): secrets written into Python or YAML.
+
+def _secret_name(name, names):
+    """True when a key or variable name is a listed secret name or ends with
+    one after an underscore (db_password). secret_id or password_var do not
+    end with a listed name, so a reference to a secret is not a secret."""
+    low = (name or "").lower()
+    return low in names or any(low.endswith("_" + n) for n in names)
+
+
+def _secret_value(value, references):
+    """A literal that would hold a secret: not empty, not Jinja, not a
+    ${...} reference, not a reference the rule lists (a Secret Manager path)."""
+    if value is None:
+        return False
+    v = value.strip()
+    if not v or "{{" in v or v.startswith("${"):
+        return False
+    return not any(p.search(v) for p in references)
+
+
+_SECRET_MESSAGE = "holds a literal value; keep secrets in an Airflow Connection or Variable, or in Secret Manager"
+_YAML_KEY = re.compile(r"""^\s*(?:-\s+)?["']?([A-Za-z_][\w.-]*)["']?\s*:\s*(.*?)\s*$""")
+
+
+def af_literal_secret(rule, tree, text, filepath):
+    names = {n.lower() for n in rule.get("keyword_names") or []}
+    patterns = [re.compile(p) for p in rule.get("literal_patterns") or []]
+    references = [re.compile(p) for p in rule.get("reference_patterns") or []]
+    sev = _severity(rule, "error")
+    findings, seen = [], set()
+
+    def add(line, message):
+        # The value is never printed: a finding must not copy a secret into a log or a PR.
+        if (line, message) not in seen:
+            seen.add((line, message))
+            findings.append(Finding(rule["id"], sev, filepath, message, line=line))
+
+    if tree is None:  # YAML: one key per line
+        for i, line in enumerate(text.splitlines(), start=1):
+            if any(p.search(line) for p in patterns):
+                add(i, "a literal private key or API key is written into the file; " + _SECRET_MESSAGE.split("; ", 1)[1])
+                continue
+            m = _YAML_KEY.match(line)
+            if not m or not _secret_name(m.group(1), names):
+                continue
+            value = re.sub(r"(^|\s+)#.*$", "", m.group(2)).strip()
+            if value in ("", "~", "null", "|", ">", "|-", ">-") or value[0] in "&*!":
+                continue
+            if value[0] in "\"'" and value[-1] == value[0]:
+                value = value[1:-1]
+            if _secret_value(value, references):
+                add(i, f"'{m.group(1)}' {_SECRET_MESSAGE}")
+        return findings
+
+    for node in ast.walk(tree):
+        pairs = []
+        if isinstance(node, ast.keyword) and node.arg:
+            pairs.append((node.arg, node.value))
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for t in targets:
+                if isinstance(t, ast.Name):
+                    pairs.append((t.id, node.value))
+                elif isinstance(t, ast.Attribute):
+                    pairs.append((t.attr, node.value))
+        elif isinstance(node, ast.Dict):
+            pairs.extend((_str_value(k), v) for k, v in zip(node.keys, node.values) if k is not None)
+        for name, value in pairs:
+            if name and value is not None and _secret_name(name, names) \
+                    and _secret_value(_str_value(value), references):
+                add(value.lineno, f"'{name}' {_SECRET_MESSAGE}")
+    for node in ast.walk(tree):
+        value = _str_value(node)
+        if value and any(p.search(value) for p in patterns):
+            add(node.lineno, "a literal private key or API key is written into the file; "
+                             + _SECRET_MESSAGE.split("; ", 1)[1])
+    return findings
+
+
+# AF-009 (wire#483): DAG and task ids a branch removes or renames. Runs only
+# with --changed-from, on the base and branch versions of the changed files.
+
+def _task_ids(tree):
+    ids = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.keyword) and node.arg == "task_id":
+            value = _str_value(node.value)
+            if value:
+                ids.add(value)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            for dec in node.decorator_list:
+                name = _call_name(dec) if isinstance(dec, ast.Call) else _dotted(dec)
+                if (name or "").split(".")[0] != "task":
+                    continue
+                if not (isinstance(dec, ast.Call) and _kw(dec, "task_id") is not None):
+                    ids.add(node.name)  # a task_id keyword is read above
+    return ids
+
+
+def _ids_in(text):
+    """(dag ids, task ids) a Python file defines; ids built at run time are
+    left out. Empty sets for a file that does not parse."""
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return set(), set()
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    try:
+        from airflow_deploy import dag_ids_in
+    finally:
+        sys.path.pop(0)
+    return dag_ids_in(text)[0], _task_ids(tree)
+
+
+def airflow_id_changes(conv, scope, path):
+    """AF-009: ids found in the base version of the changed and deleted .py
+    files under path and in none of the branch versions. Comparing across the
+    files lets a DAG move between files without a finding."""
+    rule = next((r for rules in conv.values() if isinstance(rules, list) for r in rules
+                 if isinstance(r, dict) and r.get("check") == "ids_unchanged"), None)
+    if rule is None or scope.mode != "changed" or not scope.merge_base:
+        return []
+    top = os.path.realpath(path)
+
+    def under(f):
+        return f.endswith(".py") and (f == top or f.startswith(top.rstrip(os.sep) + os.sep))
+
+    base_ids, head_dags, head_tasks = [], set(), set()
+    for f in sorted(x for x in scope.changed | scope.deleted if under(x)):
+        if f not in scope.added:  # a deleted file is never in added
+            rel = os.path.relpath(f, scope.root).replace(os.sep, "/")
+            try:
+                old = _git(["show", f"{scope.merge_base}:{rel}"], scope.root)
+            except (OSError, subprocess.CalledProcessError):
+                old = None
+            if old is not None:
+                dags, tasks = _ids_in(old)
+                base_ids.append((f, dags, tasks))
+        if f not in scope.deleted and os.path.exists(f):
+            with open(f, encoding="utf-8") as fh:
+                dags, tasks = _ids_in(fh.read())
+            head_dags |= dags
+            head_tasks |= tasks
+    sev = _severity(rule)
+    findings = []
+    for real, dags, tasks in base_ids:
+        # Reported against --path as given, as every other finding is.
+        f = os.path.join(path, os.path.relpath(real, top)) if os.path.isdir(path) else path
+        for d in sorted(dags - head_dags):
+            findings.append(Finding(rule["id"], sev, f,
+                                    f"DAG id '{d}' is gone on this branch (removed or renamed); "
+                                    "a renamed DAG starts as a new DAG, with no run history"))
+        for t in sorted(tasks - head_tasks):
+            findings.append(Finding(rule["id"], sev, f,
+                                    f"task id '{t}' is gone on this branch (removed or renamed); "
+                                    "a renamed task starts with no history"))
+    return findings
+
+
 AIRFLOW_CHECKS = {
     "safe_mode_words": af_safe_mode_words,
     "default_args_dag_keys": af_default_args_dag_keys,
@@ -1473,7 +1643,12 @@ AIRFLOW_CHECKS = {
     "top_level_io": af_top_level_io,
     "deprecated_keyword": af_deprecated_keyword,
     "deprecated_import": af_deprecated_import,
+    "literal_secret": af_literal_secret,
 }
+# Checks that also read YAML files (called with tree=None).
+AIRFLOW_YAML_CHECKS = {"literal_secret"}
+# Checks run once per branch, not per file (see airflow_id_changes).
+AIRFLOW_BRANCH_CHECKS = {"ids_unchanged"}
 
 
 def check_airflow(conv, filepath, text):
@@ -1481,18 +1656,26 @@ def check_airflow(conv, filepath, text):
     checks named by each rule's `check:` on Python files. A rule naming a
     check this script does not have is reported once, not ignored."""
     findings = check_file_content_rules(conv, filepath, text)
-    if not filepath.endswith(".py"):
+    is_python = filepath.endswith(".py")
+    is_yaml = filepath.endswith((".yml", ".yaml"))
+    if not (is_python or is_yaml):
         return findings
-    try:
-        tree = ast.parse(text, filename=filepath)
-    except SyntaxError as e:
-        return findings + [Finding("python_syntax_error", "error", filepath,
-                                   f"could not parse Python: {e.msg}", line=e.lineno)]
+    tree = None
+    if is_python:
+        try:
+            tree = ast.parse(text, filename=filepath)
+        except SyntaxError as e:
+            return findings + [Finding("python_syntax_error", "error", filepath,
+                                       f"could not parse Python: {e.msg}", line=e.lineno)]
     for rules in conv.values():
         if not isinstance(rules, list):
             continue
         for rule in rules:
             if not isinstance(rule, dict) or not rule.get("check"):
+                continue
+            if rule["check"] in AIRFLOW_BRANCH_CHECKS:
+                continue
+            if is_yaml and rule["check"] not in AIRFLOW_YAML_CHECKS:
                 continue
             fn = AIRFLOW_CHECKS.get(rule["check"])
             if fn is None:
@@ -1606,6 +1789,8 @@ def main():
             all_findings.append(Finding("read_error", "error", f, str(e)))
             continue
         all_findings.extend(check_fn(conv, f, text))
+    if args.domain == "airflow":
+        all_findings.extend(airflow_id_changes(conv, scope, args.path))
     all_findings = apply_scope(conv, all_findings, scope)
 
     errors = [f for f in all_findings if f.severity == "error"]

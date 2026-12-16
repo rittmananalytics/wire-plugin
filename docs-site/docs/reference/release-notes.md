@@ -9,6 +9,22 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.21: Airflow secrets rule, DAG factories and changing existing DAGs
+
+**Released**: December 2026
+
+**No secrets in code (AF-008)** (wire#483). A new error rule flags a literal password, token, API key, client secret or private key in Python or YAML: a keyword, variable, dict key or YAML key with one of those names (or ending `_<name>`, such as `db_password`) that holds a value. Jinja, `${...}` references and Secret Manager paths are not flagged, nor are names that only refer to a secret (`secret_id`, `token_conn_id`). A private key header or a Google API key is flagged under any name. The finding never prints the value. The on-write lint now also checks YAML files in a `dags/` folder.
+
+**Several DAGs with the same logic (AF-004).** Where DAGs share their logic but differ in schedule or settings, such as dbt runs on different schedules, the rule now asks for one DAG factory in a shared module and one YAML entry per DAG, so adding a DAG means adding an entry. The skill's general practice guide explains the factory, the generator file and how to protect such DAGs by path.
+
+**Changing an existing DAG.** The Airflow skill has a new section for DAGs that already run: keep DAG and task ids, check `catchup` before a new start date or schedule, treat a key moved out of `default_args` as a behaviour change, keep shared helper signatures backward compatible, add new config keys to every environment, use Jinja only in templated arguments, and check downstream tasks before mapping a task. A new warning rule, AF-009, runs with `--changed-from` and lists DAG and task ids that a branch removes or renames. A DAG that moves to another file gives no finding.
+
+**Logging and failure callbacks.** The general practice guide now asks tasks and helpers to log inputs, row counts, files written and key decisions, and DAGs to set `on_failure_callback`. This is advice; no script checks it.
+
+Thanks to Gauri Karnik for the review that asked for these changes.
+
+---
+
 ## v4.6.20: Business rules captured during the build and checked against the code
 
 **Released**: December 2026
@@ -141,7 +157,7 @@ Both came from a review of a Grok Bot cluster's test release.
 
 **Paths.** The specs and the Airflow skill say what `<wire>` means, and the four schemas for files a client writes now ship in the Claude plugin, the Gemini extension and the Codex plugin. See [Airflow](../advanced/airflow.md).
 
-Thanks to Gauri for the review that found these issues.
+Thanks to Gauri Karnik for the review that found these issues.
 
 ---
 

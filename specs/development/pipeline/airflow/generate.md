@@ -31,14 +31,16 @@ Activate the Airflow skill (`skills/airflow/SKILL.md`). It holds the rules, the 
 ### Step 2: Find what exists
 
 1. Find the DAG folder (the `repo_root` of the dev environment in the environment file, default `dags/`).
-2. For each load in scope, search for an existing DAG that loads the same source or table. Prefer changing it, or adding a mapped input to it, over a new file (rule AF-004, one DAG per job).
+2. For each load in scope, search for an existing DAG that loads the same source or table. Prefer changing it, adding a mapped input to it, or adding an entry to the YAML a DAG factory reads, over a new file (rule AF-004, one DAG per job).
 3. List the shared helpers the repo has (operator factories, config loaders, alert callbacks), and the client's `helpers:` list if its rule file has one (rule AF-001).
 
 ### Step 3: Write the change
 
-Write or change the DAG and any config it reads:
+Write or change the DAG and any config it reads. When the change is to an existing DAG, follow the skill's "Changing an existing DAG" section first: some fixes the rules ask for change behaviour.
 
 - Environment values (projects, buckets, schedules, targets, fan-out caps) come from the repo's per-environment config, never from literals in Python (AF-002, AF-003, AF-005).
+- No secret in Python or YAML: passwords, tokens and keys come from Airflow Connections or Variables, or Secret Manager (AF-008).
+- DAG and task ids kept unless the ticket asks to change them (AF-009).
 - DAG arguments on the DAG, not in `default_args` (AF-007). A fixed `start_date` (AF-102).
 - No work at module level: no `Variable.get`, network or warehouse calls outside tasks (AF-101, AF-104).
 - Sensors in `reschedule` mode or deferrable (AF-103).

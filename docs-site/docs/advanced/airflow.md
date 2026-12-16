@@ -38,10 +38,12 @@ The lint parses Python with the standard library `ast` module, so a comment that
 | AF-001 | Use the repo's shared helpers before writing new ones | advice |
 | AF-002 | No project id or bucket written into Python | script |
 | AF-003 | Schedules and targets from per-environment config | advice |
-| AF-004 | One DAG per job, with mapped tasks, not copied DAGs | advice |
+| AF-004 | One DAG per job: mapped tasks, or a DAG factory with one YAML entry per DAG, not copied DAGs | advice |
 | AF-005 | Every `.expand()` capped by `max_active_tis_per_dag`, a pool, or `max_active_tasks` on the DAG | script |
 | AF-006 | A DAG file contains the words `airflow` and `dag`; in safe mode Airflow skips a file without both, with no error | script |
 | AF-007 | DAG arguments (`catchup`, `schedule`, `max_active_runs`, `tags`) on the DAG, never in `default_args` | script |
+| AF-008 | No secret (password, token, API key, private key) in Python or YAML; the finding never prints the value | script |
+| AF-009 | DAG and task ids kept unless the ticket asks to change them | script, with `--changed-from` only (warning) |
 | AF-101 | No `Variable.get()` at module level | script |
 | AF-102 | A fixed `start_date`, never `now()` or `days_ago()` | script |
 | AF-103 | Sensors reschedule or defer, or time out within an hour | script |
@@ -59,6 +61,8 @@ python3 <wire>/scripts/lint_conventions.py --domain airflow \
 `<wire>` is the Wire framework root: the plugin's install folder after a plugin install (`${CLAUDE_PLUGIN_ROOT}` on Claude Code), or `wire/` in the framework's own repo. A client repo has `.wire/` for its own settings and no `wire/` folder. Where DAGs sit in top-level `dags_<area>/` folders, pass `--path .`.
 
 Run it with `--changed-from <base branch>` on a pull request. The lines the branch changed are then held to each rule's severity. A finding elsewhere in a changed file is a warning marked "existing code", so touching an old file does not fail the check on faults the change did not add. Files the branch did not change are left alone.
+
+With `--changed-from`, AF-009 also compares the DAG and task ids in the branch with those in the base branch and warns for each one removed or renamed. A DAG that moves to another file keeps its id and gives no finding. The skill's "Changing an existing DAG" section lists the other checks to make before changing a DAG that already runs: `catchup` before a new start date or schedule, keys moved out of `default_args`, shared helper signatures, config keys in every environment, and tasks that read a newly mapped task's output.
 
 AF-006 checks files in a folder named `dags`. For DAGs in `dags_<area>/` folders, replace the rule in the client file with folder patterns, for example `path_segments: [dags, "dags_*"]`. A client adds its own rules, and switches Wire's off with a reason, in `.wire/conventions/airflow.yml`; see [Convention rules](./convention-rules.md).
 
