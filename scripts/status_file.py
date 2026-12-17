@@ -45,11 +45,17 @@ row never blocks a run (`/wire:status-sync` repairs them, drift `log_shape`);
 `--strict-log` makes them fail too (for CI). `check-log` on its own exits 1
 on any finding. Reads only. Stdlib plus PyYAML.
 
+From wire#481 the row check also reports a command row whose Result is not
+in the spec's closed list (`log_result`) or whose Command is not written
+`/wire:<command>` (`log_command`), on every log shape.
+
 `propose_log_repair` gives the nine-cell form of a row the check flags, for
 status-sync's `log_shape` repair: Command `skill`, Result the skill id,
 Detail the trigger, `activated` dropped, a missing Session as `unknown`, and
-`n/a` in the metric cells of a skill row. A row it cannot read with one
-right answer gets no proposal and is left for a person.
+`n/a` in the metric cells of a skill row, `/wire <command>` written
+`/wire:<command>`. A row it cannot read with one right answer, including any
+row with a Result outside the closed list, gets no proposal and is left for a
+person.
 """
 
 import argparse
@@ -202,6 +208,15 @@ def check_paths(paths):
 # Execution log shape (wire#446)
 # ---------------------------------------------------------------------------
 CELL_SPLIT = re.compile(r"(?<!\\)\|")
+# The closed Result list of specs/utils/execution_log.md. A skill row carries
+# the skill id instead.
+LOG_RESULTS = ("complete", "pass", "fail", "approved", "changes_requested", "created",
+               "archived", "removed", "override", "mode", "blocked")
+# A command row's Command cell: /wire:<command>, arguments allowed (a
+# `blocked` row carries the command in full).
+LOG_COMMAND = re.compile(r"^/wire:[a-z0-9][a-z0-9_-]*(\s.*)?$")
+# `/wire <command>` and `wire:<command>`: the Grok and Codex forms, repairable.
+LOG_COMMAND_ALT = re.compile(r"^/?wire[: ]\s*([a-z0-9][a-z0-9_/-]*)(\s.*)?$")
 SEPARATOR = re.compile(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$")
 
 
@@ -242,6 +257,13 @@ def check_log_text(text, name=""):
             continue
         if width == 9 and cells_[5].lower() in ("", "n/a"):
             add("log_session", "missing session")
+        if width >= 4 and len(cells_) > 2 and cells_[1] != "skill" and not cells_[1].startswith("skill "):
+            # wire#481: a Result outside the closed list, and a Command not
+            # written /wire:<command>, are record defects too.
+            if not LOG_COMMAND.match(cells_[1]):
+                add("log_command", f"Command {cells_[1]!r} is not written /wire:<command>")
+            if cells_[2] not in LOG_RESULTS:
+                add("log_result", f"Result {cells_[2]!r} is not one of {', '.join(LOG_RESULTS)}")
         if len(cells_) > 1 and cells_[1].startswith("skill "):
             add("log_skill_command", "skill row has the skill id in Command; the form is "
                 "| ts | skill | <skill-id> | <trigger> | <by> | <session> | n/a | n/a | n/a |")
@@ -285,9 +307,15 @@ def propose_log_repair(cells_, width=9):
         else:
             trigger, by, session = "; ".join(rest[:-2]), rest[-2], rest[-1]
         return [ts, "skill", skill_id, trigger, by or "unknown", session or "unknown", "n/a", "n/a", "n/a"]
-    if len(cells_) == 9 and cells_[5].lower() in NOT_GIVEN:
-        return cells_[:5] + ["unknown"] + cells_[6:]
-    return None
+    fixed = list(cells_)
+    if len(fixed) == 9 and fixed[5].lower() in NOT_GIVEN:
+        fixed[5] = "unknown"
+    m = LOG_COMMAND_ALT.match(fixed[1])
+    if not LOG_COMMAND.match(fixed[1]) and m:
+        fixed[1] = f"/wire:{m.group(1).replace('/', '-')}{m.group(2) or ''}"
+    if len(fixed) > 2 and fixed[2] not in LOG_RESULTS:
+        return None  # which Result was meant is a person's call
+    return fixed if fixed != list(cells_) and len(fixed) == 9 else None
 
 
 def log_repairs(text, name=""):

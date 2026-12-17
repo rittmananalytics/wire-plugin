@@ -9,6 +9,20 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.23: Grok Bot record keeping, and a warning before reviewing changed work
+
+**Released**: December 2026
+
+**Grok Bot package runs what its commands call** (wire#481 Phase 0). The Grok package now ships the scripts, templates, schemas, review decks and Studio resolver that its command specifications call; 25 of them were missing. `wire_gate.py` now refuses, with exit 3, when it cannot read the framework, rather than allowing the command. The `/wire` skill runs the convention lint after every dbt, LookML, Cube, dbt Charts or Airflow write in any session, not only in lanes. A new test runs every script the specifications name from the built package.
+
+**Grok Bot writes the execution log the same way as Claude Code** (wire#481 Phase 1). A new script, `scripts/execution_log.py`, writes each row: Command as `/wire:<command>`, a Result from the closed list, the person who asked for the run in By (never the bot), `typed` or `orchestrator` in Session with the persona, and measured Duration. It never edits an earlier row, and `check --base <commit>` reports rows that were. Usage telemetry is now sent from Grok, with `runtime: grok`. See [Grok Bot](../advanced/grok-bot.md#record-keeping).
+
+**The log check is stricter on every runtime.** The log-shape check (and the Wire checks CI action) now reports a Result outside the closed list, such as `updated` or `linked`, and a Command not written `/wire:<command>`. CI checks only rows a pull request adds, so existing logs are not affected.
+
+**Review warns when work changed after validate.** Before a review, the precondition gate lists files the artifact owns that changed after its last passing validate, and asks whether to validate again or review anyway with a recorded reason. It never blocks. `/wire:new` now records `wire_plugin_version` on every new release.
+
+---
+
 ## v4.6.22: /wire:upgrade queued once per repository, and only after a status template change
 
 **Released**: December 2026
@@ -43,7 +57,7 @@ Thanks to Gauri Karnik for the review that asked for these changes.
 
 **Build commands ask for the rule behind a new measure** (wire#478). The dbt, semantic layer, dashboards and dbt Charts generate commands now check every new measure, filter or derived column that decides what a number means. Each one cites a rule in the register, or is raised as an `assumed` rule with a decision, a confirmer and a date, or is not written. `scripts/business_rules.py raise` adds the rule with the next id to the register's `.yaml` and `.md`. Under `/wire:work` the new rule id goes in the ticket's plan and record. Before, a measure could ship described in the code as a "working definition" with no rule anywhere.
 
-**Validate finds decisions in the code.** `/wire:business-rules-validate` Check 6 now searches the client code for "assumed", "working definition", "no business rule" and "until <owner> confirms", and fails each one that no `assumed` rule records. Where the client's code carries no `wire_business_rule` tags, the register's `implemented_by` (`path:field`) is the evidence, and the report says so.
+**Validate finds decisions in the code.** `/wire:business-rules-validate` Check 6 now searches the client code for "assumed", "working definition", "no business rule" and "until &lt;owner&gt; confirms", and fails each one that no `assumed` rule records. Where the client's code carries no `wire_business_rule` tags, the register's `implemented_by` (`path:field`) is the evidence, and the report says so.
 
 **Validate compares agreed rules with their code (Check 11).** Code that still calls an agreed rule "assumed" or "proposed" fails. Once the release is building, each built agreed rule needs a review entry for the release (`code_matches_rule`), written by `/wire:business-rules-review` after a person reads the code against the rule. Code that does not do what the rule says is recorded in `code_errors` with the pull request and a fix ticket.
 

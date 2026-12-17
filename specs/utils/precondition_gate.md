@@ -224,6 +224,43 @@ precondition is reported with the ticket that covers it ("`data_model` for
 `core.legal_entity`, covered by CUS-199, not merged"). Overrides, advisory
 gates and rulings then work exactly as below.
 
+### Step 1a: Review only — files changed after the validate (wire#481)
+
+Runs for `<artifact>-review` commands only, after Step 1, whatever Step 1
+found. A review approves what validate checked. If the artifact's files
+changed after the validate passed, the review would approve unchecked work.
+
+```bash
+python3 <wire>/scripts/wire_gate.py changed-since-validate <release-folder> --command <artifact>-review
+```
+
+The script finds the commit that recorded the artifact's last `pass` row in
+`execution_log.md`, and lists the files the artifact owns that changed since
+then, committed or not. It leaves out the release record (`status.md`,
+`execution_log.md`, `decisions.md`), other releases and `.wire/local/`. The
+files the artifact owns come from the release type's `owns:`, else the rule
+in `studio/wire_studio/owns.py`. Validate needs no extra step: the commit
+is found from the log row it already writes.
+
+- Exit 0: nothing changed, or no passing validate is recorded (Step 1
+  reports that case). Go on.
+- Exit 5: show the files and ask:
+
+  ```
+  These files changed after /wire:<artifact>-validate passed (commit <commit>):
+    <path>
+    ...
+  Review would approve work validate has not checked.
+  1. Run /wire:<artifact>-validate again first (recommended)
+  2. Review anyway, and record why
+  ```
+
+  On 1, stop and name the validate command. On 2, ask for a one-line
+  reason and record it as a precondition override (Steps 3 and 4) with
+  `<artifact>.validate required pass on current files, was stale` as the
+  condition. This is a warning, never a refusal: the reviewer decides.
+- Any other exit: say the check could not run, with its message, and go on.
+
 ### Step 1b: Separate blocking preconditions from advisory ones
 
 A `depends_on` entry may carry `enforcement: blocking` (the default, and the value

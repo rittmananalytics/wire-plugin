@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -47,57 +48,13 @@ class Lane:
         return re.sub(r"[^a-z0-9._-]+", "-", self.label.lower()).strip("-")
 
 
-# The client-code trees a development artifact writes, beside its release
-# folders. Only the ones that exist in the repository are granted. A dbt lane
-# refused for writing models/ (seen live) is a lane that cannot do its job.
-CODE_TREES = {
-    "dbt": ("models", "tests", "macros", "seeds", "snapshots", "analyses", "dbt_project.yml", "packages.yml"),
-    "data_refactor": ("models", "tests", "macros", "seeds", "snapshots", "dbt_project.yml"),
-    "data_quality": ("models", "tests", "macros"),
-    "pipeline": ("pipelines", "ingestion", "functions", "src", "cloud_functions"),
-    "semantic_layer": ("models", "views", "explores", "lookml", "dashboards", "cube", "semantic_models"),
-    "lookml_model": ("views", "explores", "models", "dashboards"),
-    "looker_content": ("dashboards", "looks", "views"),
-    "orchestration": ("dags", "orchestration", "dagster", "airflow", "jobs", ".github/workflows"),
-    "dbtcharts": ("charts",),
-    "agents_schema": ("agents.yml", ".github/workflows", "skills"),
-    "data_app": ("apps",),
-    "deployment": (".github/workflows", "deploy", "infra", "terraform"),
-    "omni_model": ("omni", "models"),
-    "omni_content": ("omni", "documents"),
-}
-
-
-def default_owns(release: str, artifact: str, graph_entry: dict, repo: Path | None = None) -> list:
-    """The trees a lane for `artifact` may write, when the release type does
-    not say: the artifact's folder under the release, the release's dev/ (and
-    test/, deploy/) tree for development-phase work, and the client-code
-    trees the artifact writes (CODE_TREES) that exist in the repository."""
-    declared = (graph_entry or {}).get("owns")
-    if isinstance(declared, list) and declared:
-        # The release type says (`owns:` per artifact in the registry). Paths
-        # under .wire/ are always the lane's; a client-code path counts only
-        # where it exists in the repository, as with CODE_TREES below.
-        out = []
-        for o in declared:
-            path = str(o).replace("{release}", release).replace("{artifact}", artifact).rstrip("/")
-            if path.startswith(".wire/") or repo is None or (repo / path).exists():
-                out.append(path)
-        return out
-    owns = [f".wire/releases/{release}/artifacts/{artifact}"]
-    phase = (graph_entry or {}).get("phase", "")
-    if phase in ("development", "testing", "deployment"):
-        owns.append(f".wire/releases/{release}/dev")
-    if phase == "testing":
-        owns.append(f".wire/releases/{release}/test")
-    if phase == "deployment":
-        owns.append(f".wire/releases/{release}/deploy")
-    if "design" in phase or phase in ("requirements",):
-        owns.append(f".wire/releases/{release}/{phase}")
-    for tree in CODE_TREES.get(artifact, ()):
-        if repo is None or (repo / tree).exists():
-            owns.append(tree)
-    return owns
+# The ownership rule lives in Studio (wire_studio/owns.py) so the gate script
+# and the packages without cli/ share it. cli/ and studio/ are siblings in the
+# repository and in every package that ships the CLI.
+_STUDIO = Path(__file__).resolve().parents[2] / "studio"
+if _STUDIO.is_dir() and str(_STUDIO) not in sys.path:
+    sys.path.insert(0, str(_STUDIO))
+from wire_studio.owns import CODE_TREES, default_owns  # noqa: E402,F401
 
 
 # Folders dbt and the CLI write while a step runs, writable in every lane.

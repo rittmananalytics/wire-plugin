@@ -61,14 +61,34 @@ Start with `/wire-start`, or `/wire-new` on a repository with no `.wire/` folder
 
 The skill reads `skills/wire/references/commands.json`, then the matching file under `specs/`, and follows it.
 
+After any write to a dbt, LookML, Cube, dbt Charts or Airflow file, in any session, the skill runs the convention lint (`scripts/grok_hooks.py lint`) and fixes what it reports. `WIRE_LINT=false` turns it off. If a plugin script exits with an error, the skill stops and reports it rather than carrying on.
+
+## Record keeping
+
+The Claude Code plugin's Wire mod fills in who ran a command, how it was invoked and how long it took. Grok Bot has no mod, so the `/wire` skill does the same through scripts (4.6.23 and later):
+
+| Column | What the skill writes |
+|---|---|
+| Command | `/wire:<command>`, the same form as Claude Code |
+| Result | One of the closed list in `specs/utils/execution_log.md`. Anything else is refused; put the detail in Detail |
+| By | The person who asked for the run (the chat or Slack user, set as `WIRE_DIRECTOR`), matched to `.wire/engagement/team.yml`. Never the bot |
+| Session | `typed` when the person's message was the command, `orchestrator [<id>]` when the skill chose the command from direction, with ` as <persona>`. With `orchestration.mode: manual`, always `typed` |
+| Duration | Measured from `execution_log.py start` to `append` |
+| Tokens, Cost | `n/a`. Grok does not report token use to a plugin |
+
+Every row goes through `scripts/execution_log.py append`, which never changes an earlier row. `execution_log.py check <log> --base <commit>` reports rows edited since a commit. The skill never edits `status.md` or `execution_log.md` by hand.
+
+Before a review, the precondition gate runs `wire_gate.py changed-since-validate`. If files the artifact owns changed after its validate passed, it lists them and asks whether to run validate again or review anyway with a recorded reason. This applies on every runtime.
+
+Usage telemetry is sent once per command, with `runtime: grok`. `WIRE_TELEMETRY=false` turns it off. `WIRE_TELEMETRY_ID` keeps one id on a bot whose machine is replaced.
+
 ## What is not in this package
 
-- The Wire mod: the status band, the release-context prompt section, and `/wire-approve`, `/wire-park` and `/wire-handoff`. The command specifications carry the same record keeping.
-- Usage telemetry.
+- The Wire mod: the status band, the release-context prompt section, and `/wire-approve`, `/wire-park` and `/wire-handoff`. The `/wire` skill and its scripts carry the record keeping (above).
 - The orchestrator, the release claim and the spend ledger. Those stay in the Wire CLI. Set `WIRE_INVOKED_BY=lane` and the lane variables, and the `/wire` skill and the hooks enforce the three lane rules.
 
 `WIRE_ENFORCE=false` turns the lane rules off. `WIRE_LINT=false` turns the convention lint off.
 
-`WIRE_HOOK_LOG=<path>` appends one JSON line per hook call: time, event, tool, the files a write names, the lane label, the decision and its reason, and on a write the number of lint notes. It is the record that the hooks ran on a lane's own tool calls. An orchestrator can check it before it accepts a lane's work, rather than probing the hook afterwards. A failed write to the log never blocks a call.
+`WIRE_HOOK_LOG=<path>` appends one JSON line per hook call: time, event, tool, the files a write names, the lane label, the decision and its reason, and on a write the number of lint notes. It is the record that the hooks ran on a lane's own tool calls. An orchestrator can check it before it accepts a lane's work, rather than probing the hook afterwards. A failed write to the log never blocks a call. Outside a lane the skill sets no `WIRE_HOOK_LOG`. When the orchestrator takes in a lane's work it runs `grok_hooks.py lane-summary <log> <state file>`, which writes one `Wire checks: <n> run, <r> refused, source: ...` line into the lane's state file. The raw log stays in `.wire/local/`: never commit it or force-add it.
 
 Grok Build cloud agents do not run a loaded plugin's own `hooks.json` (wire#473). So in a lane the `/wire` skill runs the same checks itself through `scripts/grok_hooks.py`: `lane-start` before any other step, `check-write` before each write, `check-shell` before a shell command that writes (the command on standard input through a quoted heredoc), `check-spawn` before a sub-agent, and `lint` after writing a dbt, LookML, Cube, dbt Charts or Airflow file. Exit 2 is a refusal. Each call writes a `WIRE_HOOK_LOG` line with `"source": "command"`; a line from a host hook has `"source": "hook"`. `lane-start` records whether any hook line is in the log yet, so the log shows whether the host ran the hooks. The checks read the lane from the environment (`WIRE_LANE_BRIEF`, or `WIRE_LANE_LABEL` and `WIRE_LANE_OWNS`), so the orchestrator must set it; a brief only in the prompt makes `lane-start` exit 1. Where the host runs them, the hooks are a second layer. Do not add a `.cursor/hooks.json` to the client repository to make them run.

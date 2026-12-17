@@ -929,6 +929,11 @@ The `bi_pair` field is written by the profile step below (the release type decla
    created it by hand, leave `agents.mode` null. A claim is written by whatever
    is going to dispatch, not by creation itself.
 4. **Parked decisions.** `parked_decisions: []`. A new release has none.
+4a. **Plugin version** (wire#481 step 1.9). Write
+   `wire_plugin_version: "4.6.23"` to the front matter (the build
+   puts the plugin's version in place of the placeholder), so `/wire:upgrade`
+   and the upgrade check know which version created the release. Leave
+   `last_upgraded_at` absent: the release has not been upgraded.
 5. **Steps left out** (Step 6c). After `status.md` is written, record them
    with the script, which appends the ruling to `decisions.md` (with a
    `Leaves out:` line) and sets `not_applicable` on each action of each

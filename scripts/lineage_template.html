@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>__TITLE__</title>
+<script src="https://unpkg.com/vis-network@9.1.2/dist/vis-network.min.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #ffffff; color: #1e293b; display: flex; height: 100vh; overflow: hidden; }
+  #sidebar { width: 260px; min-width: 260px; background: #f8fafc; padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; border-right: 1px solid #e2e8f0; }
+  #sidebar h2 { font-size: 11px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: .07em; margin-bottom: 4px; }
+  .filter-group { display: flex; flex-direction: column; gap: 4px; }
+  .layer-chip { display: flex; align-items: center; gap: 7px; padding: 5px 8px; border-radius: 5px; cursor: pointer; font-size: 12px; font-weight: 500; transition: opacity .15s; }
+  .layer-chip input { cursor: pointer; }
+  select, input[type=text] { width: 100%; background: #ffffff; border: 1px solid #cbd5e1; color: #374151; padding: 5px 8px; border-radius: 5px; font-size: 12px; }
+  select:focus, input[type=text]:focus { outline: none; border-color: #94a3b8; }
+  #node-info { background: #f1f5f9; border-radius: 6px; padding: 10px; font-size: 11px; line-height: 1.65; min-height: 80px; color: #374151; }
+  #node-info b { color: #64748b; }
+  #canvas-wrap { flex: 1; position: relative; overflow: hidden; background: #ffffff; }
+  #network { width: 100%; height: 100%; background: #ffffff; }
+  .lane-label { position: absolute; top: 8px; background: rgba(248,250,252,0.9); color: #64748b; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; padding: 3px 8px; border-radius: 4px; border: 1px solid #e2e8f0; pointer-events: none; }
+  #toolbar { position: absolute; top: 10px; left: 10px; display: flex; gap: 6px; }
+  #toolbar input { background: #ffffff; border: 1px solid #cbd5e1; color: #374151; padding: 5px 10px; border-radius: 5px; font-size: 12px; width: 180px; }
+  #toolbar button { background: #f1f5f9; border: 1px solid #cbd5e1; color: #374151; padding: 5px 10px; border-radius: 5px; font-size: 12px; cursor: pointer; }
+  #toolbar button:hover { background: #e2e8f0; }
+  #node-count { position: absolute; top: 10px; right: 10px; background: rgba(248,250,252,0.9); border: 1px solid #e2e8f0; border-radius: 5px; font-size: 11px; color: #64748b; padding: 4px 9px; }
+  #legend { position: absolute; bottom: 10px; right: 10px; background: rgba(248,250,252,0.95); border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 12px; font-size: 11px; }
+  #legend div { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <h2>Lineage Explorer</h2>
+
+  <div>
+    <h2 style="margin-bottom:6px">Search</h2>
+    <input type="text" id="search" placeholder="Find node…">
+  </div>
+
+  <div>
+    <h2 style="margin-bottom:6px">Layers</h2>
+    <div class="filter-group" id="layer-filters"></div>
+  </div>
+
+  <div>
+    <h2 style="margin-bottom:6px">Complexity</h2>
+    <select id="complexity-filter">
+      <option value="">All</option>
+      <option>Simple</option><option>Moderate</option><option>Complex</option>
+    </select>
+  </div>
+
+  <div>
+    <h2 style="margin-bottom:6px">Batch</h2>
+    <select id="batch-filter"><option value="">All batches</option></select>
+  </div>
+
+  <div>
+    <h2 style="margin-bottom:6px">Selected Node</h2>
+    <div id="node-info">Click a node to see details</div>
+  </div>
+
+  <div style="margin-top:auto;padding-top:8px;border-top:1px solid #e2e8f0;font-size:10px;color:#94a3b8">
+    ra_data_warehouse_production — BigQuery → Snowflake migration<br>
+    Click: full lineage &nbsp;|&nbsp; Ctrl+click: multi-select
+  </div>
+</div>
+
+<div id="canvas-wrap">
+  <div id="toolbar">
+    <input type="text" id="search-canvas" placeholder="Search nodes…">
+    <button id="btn-showall">Show All</button>
+  </div>
+  <div id="node-count">— nodes / — edges</div>
+  <div id="network"></div>
+  <div id="legend">
+    <div id="legend-items"></div>
+  </div>
+</div>
+
+<script>
+const LAYER_COLOR = __LAYER_COLOR_JSON__;
+const ICON_MAP = __ICON_MAP_JSON__;
+const RAW_NODES = __NODES_JSON__;
+const RAW_EDGES = __EDGES_JSON__;
+const GROUP_INFO = __GROUPS_JSON__;
+
+// Build lookup maps
+const ND = {};
+RAW_NODES.forEach(n => ND[n.id] = n);
+
+// Adjacency for full lineage traversal
+const UP = {}, DOWN = {};
+RAW_NODES.forEach(n => { UP[n.id] = new Set(); DOWN[n.id] = new Set(); });
+RAW_EDGES.forEach(e => {
+  if (DOWN[e.from]) DOWN[e.from].add(e.to);
+  if (UP[e.to])     UP[e.to].add(e.from);
+});
+
+function fullLineage(ids) {
+  const vis = new Set(ids);
+  const uq = [...ids];
+  while (uq.length) {
+    const n = uq.shift();
+    (UP[n] || new Set()).forEach(u => { if (!vis.has(u)) { vis.add(u); uq.push(u); } });
+  }
+  const dq = [...ids];
+  while (dq.length) {
+    const n = dq.shift();
+    (DOWN[n] || new Set()).forEach(d => { if (!vis.has(d)) { vis.add(d); dq.push(d); } });
+  }
+  return vis;
+}
+
+// Layer visibility state
+const layerVisible = {};
+Object.keys(LAYER_COLOR).forEach(l => layerVisible[l] = true);
+let complexityFilter = '', batchFilter = '';
+let networkInstance = null, visNodes = null, visEdges = null;
+
+function nodeVisible(n) {
+  if (!layerVisible[n.layer]) return false;
+  if (complexityFilter && n.complexity !== complexityFilter) return false;
+  // batch filtering is handled via currentLineage (fullLineage expansion), not here
+  return true;
+}
+
+function makeVisNode(n) {
+  const color = LAYER_COLOR[n.layer] || '#64748b';
+  const icon = ICON_MAP[n.layer] || '';
+  const lbl = n.label.length > 28 ? n.label.slice(0, 27) + '…' : n.label;
+  return {
+    id: n.id,
+    label: lbl,
+    x: n.x, y: n.y,
+    shape: 'custom',
+    ctxRenderer: makeRenderer(color, icon, lbl),
+    physics: false,
+    font: { size: 0 },
+  };
+}
+
+function makeRenderer(color, icon, label) {
+  return function({ ctx, id, x, y, state: { selected, hover }, style }) {
+    const ICON_W = 14, PAD_L = 7, PAD_R = 8, H = 22, R = 3;
+    // Measure text before returning so nodeDimensions is correct
+    ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+    const textW = ctx.measureText(label).width;
+    const W = Math.max(PAD_L + ICON_W + 5 + textW + PAD_R, 80);
+
+    return {
+      drawNode() {
+        const lx = x - W / 2, ty = y - H / 2;
+
+        // Background rectangle
+        ctx.beginPath();
+        ctx.moveTo(lx + R, ty); ctx.lineTo(lx + W - R, ty);
+        ctx.quadraticCurveTo(lx + W, ty, lx + W, ty + R);
+        ctx.lineTo(lx + W, ty + H - R);
+        ctx.quadraticCurveTo(lx + W, ty + H, lx + W - R, ty + H);
+        ctx.lineTo(lx + R, ty + H); ctx.quadraticCurveTo(lx, ty + H, lx, ty + H - R);
+        ctx.lineTo(lx, ty + R); ctx.quadraticCurveTo(lx, ty, lx + R, ty);
+        ctx.closePath();
+
+        ctx.fillStyle = selected ? lighten(color, 0.25) : (hover ? lighten(color, 0.12) : color);
+        ctx.fill();
+
+        if (selected) {
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = darken(color, 0.3);
+          ctx.lineWidth = 0.5;
+          ctx.stroke();
+        }
+
+        // Icon
+        ctx.font = '900 11px "Font Awesome 5 Free"';
+        ctx.fillStyle = 'rgba(255,255,255,0.9)';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(icon, lx + PAD_L, y + 0.5);
+
+        // Label text
+        ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(label, lx + PAD_L + ICON_W + 5, y + 0.5);
+      },
+      nodeDimensions: { width: W, height: H }
+    };
+  };
+}
+
+function lighten(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.min(255, (n>>16) + Math.round(255*amt));
+  const g = Math.min(255, ((n>>8)&0xff) + Math.round(255*amt));
+  const b = Math.min(255, (n&0xff) + Math.round(255*amt));
+  return `rgb(${r},${g},${b})`;
+}
+function darken(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.max(0, (n>>16) - Math.round(255*amt));
+  const g = Math.max(0, ((n>>8)&0xff) - Math.round(255*amt));
+  const b = Math.max(0, (n&0xff) - Math.round(255*amt));
+  return `rgb(${r},${g},${b})`;
+}
+
+// Current lineage filter: null = show all, Set = show only these node IDs
+let currentLineage = null;
+
+function refreshViews() {
+  visNodes.refresh();
+  visEdges.refresh();
+}
+
+// ── Outer-scope dataset handles (needed by animation & group drawing) ────────
+let allNodesDS = null, allEdgesDS = null;
+
+// Original y positions for all nodes (for restore animation)
+const ORIG_Y = {};
+RAW_NODES.forEach(n => { ORIG_Y[n.id] = n.y; });
+
+// Pre-compute which node IDs fall inside each GROUP_INFO bounding box
+const GROUP_NODES = GROUP_INFO.map(g =>
+  RAW_NODES
+    .filter(n => n.x >= g.x && n.x <= g.x + g.w && n.y >= g.y && n.y <= g.y + g.h)
+    .map(n => n.id)
+);
+
+// Pre-compute each node's primary group (innermost connector/folder box)
+// Used by computePackedY to insert extra gaps at group boundaries
+const NODE_PRIMARY_GROUP = {};
+RAW_NODES.forEach(n => { NODE_PRIMARY_GROUP[n.id] = -1; });
+GROUP_INFO.forEach((g, gi) => {
+  if (g.level === 'connector' || g.level === 'folder') {
+    GROUP_NODES[gi].forEach(id => {
+      const prev = NODE_PRIMARY_GROUP[id];
+      if (prev === -1 || g.w * g.h < GROUP_INFO[prev].w * GROUP_INFO[prev].h) {
+        NODE_PRIMARY_GROUP[id] = gi;
+      }
+    });
+  }
+});
+
+// ── Pack-animation helpers ────────────────────────────────────────────────────
+const NODE_SPACING = 32;  // between nodes within the same group
+const GROUP_GAP   = 32;   // extra gap inserted at group boundaries (must fit label above next box)
+let _animRaf = null;
+
+function computePackedY(lineageSet) {
+  const byLayer = {};
+  lineageSet.forEach(id => {
+    const n = ND[id];
+    if (!n) return;
+    if (!byLayer[n.layer]) byLayer[n.layer] = [];
+    byLayer[n.layer].push(id);
+  });
+  const result = {};
+  Object.entries(byLayer).forEach(([layer, ids]) => {
+    ids.sort((a, b) => ORIG_Y[a] - ORIG_Y[b]);
+    // Build cumulative y positions, inserting GROUP_GAP at group boundaries
+    const positions = [0];
+    for (let i = 1; i < ids.length; i++) {
+      const pg = NODE_PRIMARY_GROUP[ids[i - 1]];
+      const cg = NODE_PRIMARY_GROUP[ids[i]];
+      const sameGroup = pg !== -1 && pg === cg;
+      positions.push(positions[i - 1] + NODE_SPACING + (sameGroup ? 0 : GROUP_GAP));
+    }
+    const totalH = positions.length > 1 ? positions[positions.length - 1] : 0;
+    ids.forEach((id, i) => { result[id] = positions[i] - totalH / 2; });
+  });
+  return result;
+}
+
+function animateToPositions(toY, fromY, duration) {
+  duration = duration || 420;
+  if (_animRaf) { cancelAnimationFrame(_animRaf); _animRaf = null; }
+  const start = performance.now();
+  const ids = Object.keys(toY);
+  function step(now) {
+    const raw = (now - start) / duration;
+    const t = Math.min(raw, 1);
+    // Ease in-out cubic
+    const ease = t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+    const updates = ids.map(id => ({
+      id,
+      y: (fromY[id] !== undefined ? fromY[id] : ORIG_Y[id]) + (toY[id] - (fromY[id] !== undefined ? fromY[id] : ORIG_Y[id])) * ease
+    }));
+    if (allNodesDS) allNodesDS.update(updates);
+    if (t < 1) {
+      _animRaf = requestAnimationFrame(step);
+    } else {
+      _animRaf = null;
+    }
+  }
+  _animRaf = requestAnimationFrame(step);
+}
+
+function captureCurrentY() {
+  const out = {};
+  RAW_NODES.forEach(n => {
+    const cur = allNodesDS ? allNodesDS.get(n.id) : null;
+    out[n.id] = cur ? cur.y : ORIG_Y[n.id];
+  });
+  return out;
+}
+
+function initNetwork() {
+  const nodesArr = RAW_NODES.map(makeVisNode);
+  const edgesArr = RAW_EDGES.map(e => ({
+    id: e.id, from: e.from, to: e.to,
+    color: { color: '#b8c8d4', opacity: 0.75 },
+    arrows: { to: { enabled: true, scaleFactor: 0.4 } },
+    dashes: [5, 5],
+    width: 1,
+  }));
+
+  allNodesDS = new vis.DataSet(nodesArr);
+  allEdgesDS = new vis.DataSet(edgesArr);
+
+  // DataViews with live filter — the reliable way to show/hide nodes
+  visNodes = new vis.DataView(allNodesDS, {
+    filter: function(n) {
+      if (currentLineage !== null && !currentLineage.has(n.id)) return false;
+      return nodeVisible(ND[n.id] || n);
+    }
+  });
+  visEdges = new vis.DataView(allEdgesDS, {
+    filter: function(e) {
+      if (currentLineage !== null) {
+        return currentLineage.has(e.from) && currentLineage.has(e.to);
+      }
+      return nodeVisible(ND[e.from] || {}) && nodeVisible(ND[e.to] || {});
+    }
+  });
+
+  const container = document.getElementById('network');
+  networkInstance = new vis.Network(container,
+    { nodes: visNodes, edges: visEdges },
+    {
+      physics: false,
+      interaction: {
+        multiselect: false,
+        tooltipDelay: 200,
+        zoomView: true,
+        dragView: true,
+      },
+      edges: { smooth: { type: 'cubicBezier', forceDirection: 'horizontal', roundness: 0.4 } },
+      nodes: { borderWidth: 0 },
+    }
+  );
+
+  // Group background boxes
+  networkInstance.on('beforeDrawing', ctx => drawGroups(ctx));
+
+  // Lane header DOM labels
+  updateLaneLabels();
+  networkInstance.on('afterDrawing', updateLaneLabels);
+  networkInstance.on('zoom', updateLaneLabels);
+  networkInstance.on('dragEnd', updateLaneLabels);
+
+  // ── Group-drag: move sibling nodes with the dragged node ───────────────────
+  let _dragSiblings = [], _dragPrev = null;
+  networkInstance.on('dragStart', function(params) {
+    _dragSiblings = []; _dragPrev = null;
+    if (!currentLineage || !params.nodes.length) return;
+    const id = params.nodes[0];
+    const gi = NODE_PRIMARY_GROUP[id];
+    if (gi === -1) return;
+    _dragSiblings = GROUP_NODES[gi].filter(s => s !== id && currentLineage.has(s));
+    _dragPrev = { x: params.pointer.canvas.x, y: params.pointer.canvas.y };
+  });
+  networkInstance.on('dragging', function(params) {
+    if (!_dragSiblings.length || !_dragPrev) return;
+    const cur = params.pointer.canvas;
+    const dx = cur.x - _dragPrev.x, dy = cur.y - _dragPrev.y;
+    _dragPrev = { x: cur.x, y: cur.y };
+    if (!dx && !dy) return;
+    const updates = _dragSiblings.map(s => {
+      const sp = allNodesDS.get(s);
+      return sp ? { id: s, x: sp.x + dx, y: sp.y + dy } : null;
+    }).filter(Boolean);
+    if (updates.length) allNodesDS.update(updates);
+  });
+  networkInstance.on('dragEnd', function(params) {
+    _dragSiblings = []; _dragPrev = null;
+  });
+
+  // Single click event — no selectNode/deselectNode ordering surprises
+  networkInstance.on('click', function(params) {
+    if (params.nodes.length > 0) {
+      const clickedId = params.nodes[0];
+      const isMulti = params.event.srcEvent &&
+        (params.event.srcEvent.ctrlKey || params.event.srcEvent.metaKey);
+      let sel;
+      if (isMulti) {
+        const prev = new Set(networkInstance.getSelectedNodes());
+        prev.add(clickedId);
+        sel = [...prev];
+        networkInstance.setSelection({ nodes: sel, edges: [] });
+      } else {
+        sel = [clickedId];
+        networkInstance.setSelection({ nodes: sel, edges: [] });
+      }
+      const fromY = captureCurrentY();
+      currentLineage = fullLineage(sel);
+      refreshViews();
+      const toY = computePackedY(currentLineage);
+      animateToPositions(toY, fromY, 420);
+      // Fit after pack animation lands
+      setTimeout(() => {
+        if (currentLineage) networkInstance.fit({ nodes: [...currentLineage], animation: { duration: 350 } });
+      }, 440);
+      showNodeInfo(clickedId);
+      updateCount();
+    } else {
+      networkInstance.setSelection({ nodes: [], edges: [] });
+      const fromY = captureCurrentY();
+      currentLineage = null;
+      refreshViews();
+      animateToPositions(ORIG_Y, fromY, 420);
+      setTimeout(() => {
+        networkInstance.fit({ animation: { duration: 350 } });
+      }, 440);
+      document.getElementById('node-info').innerHTML = 'Click a node to see details';
+      updateCount();
+    }
+  });
+
+  updateCount();
+}
+
+function drawGroups(ctx) {
+  if (currentLineage) {
+    // Lineage mode: skip source_type wrappers; draw connector/folder boxes only,
+    // with bounds recomputed from current (animated) node positions.
+    GROUP_INFO.forEach((g, gi) => {
+      if (g.level === 'source_type') return;
+      const visIds = GROUP_NODES[gi].filter(id => currentLineage.has(id));
+      if (!visIds.length) return;
+      let minY = Infinity, maxY = -Infinity;
+      visIds.forEach(id => {
+        const nd = allNodesDS ? allNodesDS.get(id) : null;
+        const y = nd ? nd.y : ORIG_Y[id];
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      });
+      // BOX_PAD of 11px: with GROUP_GAP=16 and NODE_SPACING=32, gap between
+      // adjacent group boxes = 16 - 2*11 = -6 → still 10px clear (GROUP_GAP
+      // applies between last-node and first-node of next group, so actual
+      // distance = GROUP_GAP + NODE_SPACING - 2*BOX_PAD = 16+32-22 = 26px gap).
+      const BOX_PAD = 18;
+      const dynG = Object.assign({}, g, {
+        y: minY - BOX_PAD,
+        h: Math.max(maxY - minY + BOX_PAD * 2, 24),
+        _lineage: true,
+      });
+      drawGroupBox(ctx, dynG);
+    });
+  } else {
+    GROUP_INFO.forEach(g => drawGroupBox(ctx, g));
+  }
+}
+
+function drawGroupBox(ctx, g) {
+  const color = LAYER_COLOR[g.layer] || '#607898';
+  const lineage = !!g._lineage;
+
+  if (g.level === 'source_type') {
+    ctx.save();
+    ctx.setLineDash([5, 3]);
+    ctx.strokeStyle = color + '50';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, g.x, g.y, g.w, g.h, 6);
+    ctx.stroke();
+    ctx.restore();
+    ctx.font = 'bold 9px system-ui';
+    ctx.fillStyle = color + '90';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(g.label, g.x + 4, g.y + 3);
+  } else {
+    // connector or folder
+    ctx.save();
+    ctx.strokeStyle = color + (lineage ? '50' : '38');
+    ctx.lineWidth = 1;
+    roundRect(ctx, g.x, g.y, g.w, g.h, 4);
+    ctx.stroke();
+    ctx.restore();
+    if (lineage) {
+      // Label centred above the box
+      ctx.font = 'bold 9px system-ui';
+      ctx.fillStyle = color + 'cc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(g.label, g.x + g.w / 2, g.y - 3);
+    } else {
+      ctx.font = '9px system-ui';
+      ctx.fillStyle = color + '70';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(g.label, g.x + 3, g.y + 2);
+    }
+  }
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y);
+  ctx.closePath();
+}
+
+const LAYER_LABELS = {
+  source: 'Ingestion', seed: 'Seeds',
+  staging: 'Staging', integration: 'Integration', warehouse: 'Warehouse', output: 'DB Objects'
+};
+const LAYER_X_POS = { source: -1000, seed: -500, staging: 0, integration: 500, warehouse: 1000, output: 1500 };
+let laneElems = {};
+
+function updateLaneLabels() {
+  if (!networkInstance) return;
+  Object.entries(LAYER_LABELS).forEach(([layer, label]) => {
+    const dom = networkInstance.canvasToDOM({ x: LAYER_X_POS[layer], y: -9999 });
+    if (!laneElems[layer]) {
+      const el = document.createElement('div');
+      el.className = 'lane-label';
+      el.textContent = label;
+      el.style.color = LAYER_COLOR[layer]; el.style.borderLeft = `3px solid ${LAYER_COLOR[layer]}`;
+      document.getElementById('canvas-wrap').appendChild(el);
+      laneElems[layer] = el;
+    }
+    laneElems[layer].style.left = (dom.x - 50) + 'px';
+    laneElems[layer].style.top = '8px';
+  });
+}
+
+function showFullLineage(ids) {
+  const fromY = captureCurrentY();
+  currentLineage = fullLineage(ids);
+  refreshViews();
+  const toY = computePackedY(currentLineage);
+  animateToPositions(toY, fromY, 420);
+  setTimeout(() => {
+    if (currentLineage) networkInstance.fit({ nodes: [...currentLineage], animation: { duration: 350 } });
+  }, 440);
+  updateCount();
+}
+
+function showAllVisible() {
+  const fromY = captureCurrentY();
+  currentLineage = null;
+  refreshViews();
+  animateToPositions(ORIG_Y, fromY, 420);
+  setTimeout(() => {
+    networkInstance.fit({ animation: { duration: 350 } });
+  }, 440);
+  updateCount();
+}
+
+function applyFilters() {
+  networkInstance.setSelection({ nodes: [], edges: [] });
+  const fromY = captureCurrentY();
+  currentLineage = null;
+  refreshViews();
+  animateToPositions(ORIG_Y, fromY, 420);
+  document.getElementById('node-info').innerHTML = 'Click a node to see details';
+  updateCount();
+}
+
+function showNodeInfo(id) {
+  const n = ND[id];
+  if (!n) return;
+  const ups = (UP[id]||new Set()).size;
+  const dns = (DOWN[id]||new Set()).size;
+  document.getElementById('node-info').innerHTML =
+    `<b>Name:</b> ${n.label}<br>` +
+    `<b>Layer:</b> ${n.layer}<br>` +
+    `<b>Platform:</b> ${n.platform||'—'}<br>` +
+    `<b>Folder:</b> ${n.folder||'—'}<br>` +
+    `<b>Complexity:</b> ${n.complexity||'—'}<br>` +
+    `<b>Batch:</b> ${n.batch||'—'}<br>` +
+    `<b>Upstream:</b> ${ups} &nbsp; <b>Downstream:</b> ${dns}<br>` +
+    (n.features ? `<b>Features:</b> ${n.features}` : '');
+}
+
+function updateCount() {
+  document.getElementById('node-count').textContent = `${visNodes.length} nodes / ${visEdges.length} edges`;
+}
+
+// ── Build sidebar controls ─────────────────────────────────────────────────
+const layerFilterDiv = document.getElementById('layer-filters');
+Object.entries(LAYER_COLOR).forEach(([layer, color]) => {
+  const lbl = document.createElement('label');
+  lbl.className = 'layer-chip';
+  lbl.style.background = color + '33';
+  lbl.style.border = `1px solid ${color}66`;
+  lbl.innerHTML = `<input type="checkbox" checked> <span style="color:${color}">${LAYER_LABELS[layer]||layer}</span>`;
+  lbl.querySelector('input').addEventListener('change', e => {
+    layerVisible[layer] = e.target.checked;
+    applyFilters();
+  });
+  layerFilterDiv.appendChild(lbl);
+});
+
+const LAYER_LABELS_FULL = {
+  source: 'Ingestion', seed: 'Seeds',
+  staging: 'Staging', integration: 'Integration', warehouse: 'Warehouse', output: 'DB Objects'
+};
+
+document.getElementById('complexity-filter').addEventListener('change', e => {
+  complexityFilter = e.target.value;
+  applyFilters();
+});
+
+// Populate batch dropdown
+const batches = [...new Set(RAW_NODES.map(n => n.batch).filter(Boolean))].sort((a,b)=>+a-+b);
+const batchSel = document.getElementById('batch-filter');
+batches.forEach(b => {
+  const opt = document.createElement('option');
+  opt.value = b; opt.textContent = `Batch ${b}`;
+  batchSel.appendChild(opt);
+});
+batchSel.addEventListener('change', e => {
+  batchFilter = e.target.value;
+  if (batchFilter) {
+    // Show full upstream+downstream lineage of every node in this wave
+    const batchNodes = RAW_NODES.filter(n => String(n.batch) === batchFilter).map(n => n.id);
+    if (batchNodes.length) showFullLineage(batchNodes);
+  } else {
+    showAllVisible();
+  }
+});
+
+// Search
+document.getElementById('search-canvas').addEventListener('input', e => {
+  const q = e.target.value.toLowerCase();
+  if (!q) { showAllVisible(); return; }
+  const matches = RAW_NODES.filter(n => n.label.toLowerCase().includes(q)).map(n => n.id);
+  if (matches.length === 0) return;
+  showFullLineage(matches);
+  networkInstance.fit({ nodes: matches, animation: { duration: 300 } });
+});
+
+document.getElementById('btn-showall').addEventListener('click', () => {
+  document.getElementById('search-canvas').value = '';
+  networkInstance.setSelection({ nodes: [], edges: [] });
+  showAllVisible();
+  networkInstance.fit({ animation: { duration: 400 } });
+});
+
+// Legend
+const legendDiv = document.getElementById('legend-items');
+Object.entries(LAYER_COLOR).forEach(([layer, color]) => {
+  const d = document.createElement('div');
+  d.innerHTML = `<span class="legend-dot" style="background:${color}"></span><span style="font-size:10px;color:#64748b">${LAYER_LABELS_FULL[layer]||layer}</span>`;
+  legendDiv.appendChild(d);
+});
+
+// Kick off when FA fonts are ready
+document.fonts.ready.then(() => { initNetwork(); });
+</script>
+</body>
+</html>

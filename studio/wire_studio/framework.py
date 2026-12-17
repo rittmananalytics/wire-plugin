@@ -39,14 +39,16 @@ class Framework:
         if build.is_file():
             self.layout = "repo"
             self.commands = _commands_from_build_script(build)
+        elif catalogue.is_file():
+            # The Codex and Grok plugins (wire#408): one dispatcher skill over a
+            # catalogue generated from the same COMMANDS array. Checked before
+            # commands/, because the Grok package also has a commands/ folder
+            # holding only its 14 entry commands (wire#481).
+            self.layout = "codex-plugin"
+            self.commands = _commands_from_catalogue(catalogue)
         elif commands.is_dir():
             self.layout = "plugin"
             self.commands = {p.stem for p in commands.glob("*.md")}
-        elif catalogue.is_file():
-            # The Codex plugin (wire#408): one dispatcher skill over a catalogue
-            # generated from the same COMMANDS array.
-            self.layout = "codex-plugin"
-            self.commands = _commands_from_catalogue(catalogue)
         else:
             raise FileNotFoundError(
                 f"no command registry under {self.root} "

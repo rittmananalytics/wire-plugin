@@ -578,14 +578,18 @@ There is no global switch. Four controls, matching surfaces Wire already uses:
 | In the conversation | "You drive" hands control back for the rest of the session. "I'll drive", or any directive, hands it forward. | Both are recorded in `execution_log.md` as a `mode` row. Conversation state beats engagement state, for this session only. |
 | Per command | Typing a `/wire:` command yourself. `--inline` already turns off delegation for one run. | Always works. The orchestrator re-reads state afterwards and continues from it. |
 | Per engagement | `orchestration.mode: orchestrated \| manual` in `.wire/engagement/context.md`. | `manual` disables dispatch behaviour and reverts `/wire:start` to print-only. |
-| Per runtime | Gemini CLI has no skills or agents, so it stays command-driven. | Gemini users get the runnable set, the claim, the log columns and the active-release rule through the command changes. |
+| Per runtime | Gemini CLI has no skills or agents, so it stays command-driven. Grok Bot and Grok Build run commands through the `/wire` skill, which can orchestrate but cannot hold a lane to its rules without the skill's own checks. | Gemini users get the runnable set, the claim, the log columns and the active-release rule through the command changes. Grok users get the same, with rows written through `scripts/execution_log.py`. |
 
 **Precedence**, highest first:
 
 1. Runtime: Gemini CLI resolves to `manual` regardless of anything else.
+   Grok Bot and Grok Build follow the other levels: the `/wire` skill sets
+   `WIRE_INVOKED_BY=typed` when the person's message was the command and
+   `orchestrator` when the skill chose the command from direction, and
+   `orchestration.mode: manual` makes every run `typed` (wire#481, D1).
 2. Conversation: "you drive" for the rest of this session.
 3. Engagement: `orchestration.mode` in `context.md`.
-4. Default: `orchestrated` on Claude Code.
+4. Default: `orchestrated` on Claude Code and Grok.
 
 **Collision guard.** A command started by hand on a release with a live claim
 by another session, or on an artifact tree owned by a live lane, warns before
