@@ -4,7 +4,7 @@
 
 **Rittman Analytics**
 
-**Version**: 4.6.23 | **Date**: November 2026
+**Version**: 4.6.24 | **Date**: November 2026
 
 ---
 

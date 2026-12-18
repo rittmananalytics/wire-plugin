@@ -2,6 +2,11 @@
 
 <!-- What does this PR deliver? One or two sentences. -->
 
+## Changes to DAG
+
+<!-- Filled by /wire:utils-pr-create from the dbt manifest (scripts/pr_dag.py): the models this branch adds or changes,
+     with their direct parents and children. Removed when no dbt model changed. Never drawn by hand. -->
+
 ## Release
 
 <!-- Which Wire release does this relate to? e.g. releases/01-discovery -->
@@ -28,7 +33,8 @@
 
 ## Issue Tracker
 
-<!-- Link relevant Jira or Linear issues -->
+<!-- Filled by /wire:utils-pr-create: the ticket key and link from the ticket record, and the ticket's other pull request.
+     "None" when there is no ticket. This comment is removed. -->
 
 -
 

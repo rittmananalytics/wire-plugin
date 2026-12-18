@@ -92,9 +92,24 @@ Examples:
 - `ingestion_audit: validate 20260616_acme_migration`
 - `migration_strategy: generate 20260616_acme_migration`
 
+**On a ticket's branch, start with the ticket key** (wire#479 K2), so the
+commit and the branch show on the ticket's development panel in Jira:
+
+```bash
+python3 <wire>/scripts/ticket_delivery.py ticket-ref <release_folder> --title "[artifact]: [action] [release_folder]"
+```
+
+Use the `title` it prints as the message: `ABC-117: dbt: generate
+20260616_acme_migration`. It keeps a message that already starts with the key,
+and leaves the message as it is when the branch belongs to no ticket (no
+`ticket` in the output). The script's exit 5 (a ticket branch with no link)
+does not stop a commit: the key is still known, so use the `title`. When the
+commit is in a different repository from the release record, pass that
+repository's branch with `--branch`.
+
 Run:
 ```bash
-git commit -m "[artifact]: [action] [release_folder]"
+git commit -m "[message]"
 ```
 
 On success, output a single confirmation line:
@@ -117,6 +132,7 @@ Do not retry. The calling spec continues regardless.
 - **Never amend** — always create a new commit. Amending can corrupt prior work.
 - **Never force** or bypass hooks (`--no-verify`). If a pre-commit hook fails, report it and leave files staged.
 - **Idempotent** — running twice produces at most one additional commit (Step 3 guards against empty commits).
+- **Ticket key first** on a ticket's branch (Step 4). Any other commit made during `/wire:work` on that branch follows the same form.
 
 ## Output
 

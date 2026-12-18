@@ -1043,7 +1043,7 @@ The `bi_pair` field is written by the profile step below (the release type decla
    is going to dispatch, not by creation itself.
 4. **Parked decisions.** `parked_decisions: []`. A new release has none.
 4a. **Plugin version** (wire#481 step 1.9). Write
-   `wire_plugin_version: "4.6.23"` to the front matter (the build
+   `wire_plugin_version: "4.6.24"` to the front matter (the build
    puts the plugin's version in place of the placeholder), so `/wire:upgrade`
    and the upgrade check know which version created the release. Leave
    `last_upgraded_at` absent: the release has not been upgraded.

@@ -359,6 +359,22 @@ Until this is repaired, every step that depends on the artifact is held, and
 the runnable set's reason names the ruling and this command
 (`specs/utils/runnable_set.md` Step 3 rule 7).
 
+**4k. Rows written under the wrong release** (when another release in the
+repository has a ticket map, wire#423 step 2.7). Run:
+
+```bash
+python3 <wire>/scripts/ticket_delivery.py misplaced <release>
+```
+
+It lists each ticket whose rows are in this release's `execution_log.md`
+while another release's ticket map holds the ticket and this one does not,
+with the rows not yet copied there.
+
+| Condition | Category | Proposal |
+|---|---|---|
+| A ticket is listed with `not_yet_copied` above 0 | `rows_in_wrong_release` | Show the rows and the release the ticket belongs to. Copy them with `ticket_delivery.py copy-rows <release> <ticket> --to <that release> --by "<name>" --session "<session>" --write`: the rows stay here, the copies take the copy time in Timestamp and the original time in Detail, and this log gets one row saying where they went. Never edit or delete the original rows |
+| Nothing listed | `in_sync` | None |
+
 ### Step 5: Present the Drift Report
 
 Present all findings before asking anything. Suggested shape:
@@ -400,6 +416,7 @@ On explicit confirmation (all items, or the picked subset):
 2. Update `last_updated` (frontmatter and the `**Last Updated**` body line) in the release's `status.md` — and, if the sprint plan was repaired and lives in a different release, in that planning release's `status.md` too (with a `revision_history` entry on its `sprint_plan` block).
 3. Apply sprint-plan story Status and totals repairs.
 4. Append backfilled execution-log rows and Session History rows.
+   Apply 4k copies with `ticket_delivery.py copy-rows ... --write`, one ticket at a time. This is the one repair that writes another release's `execution_log.md`; name that release in the confirmation.
 5. Recompute the Next Action section using `specs/status.md` Step 4's data-driven rule against the repaired states.
 6. Apply 4i last: set `current_phase` and the `Current Phase:` line, and replace the Artifact Status Summary table, from the scripts' output against the repaired file.
 

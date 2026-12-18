@@ -33,12 +33,27 @@ right answer, so the Wire session does not work them out by hand:
                 `not_applicable` as N/A (wire#453)
   summary       writes `summary.md` in the release folder, under 150 lines:
                 what a ticket run reads first (hosted#230)
+  filter, holder, overlap
+                one tracker release per Wire release: the saved filter, which
+                release holds a ticket, tickets another release holds (wire#423)
+  marker        the release's tracker release, its filter and the tickets
+                another release also holds, for /wire:status and Studio
+  backfill      for a release imported before it had a tracker release: the
+                mapped tickets to add to it, asked once as one list
+  misplaced     tickets whose rows are in this release's log while another
+                release holds them
+  copy-rows     copies those rows to the release the ticket belongs to, and
+                adds one row to this release's log saying where they went
+  ticket-ref    the ticket a branch belongs to and its link, for pull request
+                titles, bodies and commit messages (wire#479); exit 5 when a
+                ticket branch of a release built from tickets has no link
 
 Judgement stays with the Wire session and the consultant: the kind of a
 ticket and its slice when the design model has no link for it. Those arrive
 here as inputs, marked as proposals, and the output says which need checking.
 
-Reads and prints JSON. Writes nothing except `merge-log --write`, which
+Reads and prints JSON. Writes nothing except `copy-rows --write` (run after
+the consultant confirms) and `merge-log --write`, which
 appends to the release's execution_log.md and is run by the Wire session after
 the consultant confirms, and `summary`, which writes the release's
 `summary.md` (a derived file, rewritten whole at each roll-up). `progress` runs read-only git commands. Stdlib plus
@@ -56,6 +71,12 @@ Usage:
     python3 ticket_delivery.py phase <release-dir>
     python3 ticket_delivery.py artifact-summary <release-dir> [--markdown]
     python3 ticket_delivery.py summary <release-dir> [--now "YYYY-MM-DD HH:MMZ"]
+    python3 ticket_delivery.py marker <release-dir>
+    python3 ticket_delivery.py backfill <release-dir> <tracker.json> [--marker "<tracker release>"]
+    python3 ticket_delivery.py misplaced <release-dir>
+    python3 ticket_delivery.py copy-rows <release-dir> <ticket> --to <release> --by "<name>" --session "<session>"
+                                         [--now "YYYY-MM-DD HH:MMZ"] [--write]
+    python3 ticket_delivery.py ticket-ref <release-dir> [--branch <branch>] [--title "<title>"]
     python3 ticket_delivery.py pr-review <ticket> <artifact> <pr.json> --session "<what ran the roll-up>"
                                          [--names <names.json>] [--assistant-prefix "[Grokbot for Mark]"]
                                          [--now "YYYY-MM-DD HH:MMZ"]
@@ -1540,6 +1561,237 @@ def unplaced(tracker_tickets, markers):
     return out
 
 
+def backfill(ticket_map, tracker_tickets, marker, markers=None):
+    """A release imported before it had a tracker release (wire#423 step
+    2.9): which tickets already in its map to add to `marker`, asked once for
+    the whole list. `tracker_tickets`: [{key, fix_versions}] as the tracker
+    holds them now. `markers`: {release folder name: its tracker release} for
+    the other releases. `add`: the ticket is in no other Wire release's
+    tracker release. `held_elsewhere`: it is in another Wire release's, so it
+    would end up in two; asked about separately. `already`: it has the
+    marker. `not_in_tracker`: the map holds a key the tracker did not return."""
+    by_key = {str(t["key"]): list(t.get("fix_versions") or []) for t in tracker_tickets or []}
+    others = {}
+    for name, value in sorted((markers or {}).items()):
+        if value and value != marker:
+            others.setdefault(value, []).append(name)
+    out = {"marker": marker, "add": [], "held_elsewhere": [], "already": [], "not_in_tracker": []}
+    keys = sorted({str(t["key"]) for t in (ticket_map or {}).get("tickets") or []}, key=_key_order)
+    for key in keys:
+        if key not in by_key:
+            out["not_in_tracker"].append(key)
+            continue
+        versions = by_key[key]
+        if marker in versions:
+            out["already"].append(key)
+            continue
+        elsewhere = sorted({r for v in versions for r in others.get(v, [])})
+        if elsewhere:
+            out["held_elsewhere"].append({"ticket": key, "releases": elsewhere})
+        else:
+            # Fix versions is replaced whole on an edit, so the new list keeps
+            # the ticket's existing versions and adds the marker.
+            out["add"].append({"ticket": key, "fix_versions": versions + [marker]})
+    return out
+
+
+def marker_summary(release_dir, maps=None):
+    """What /wire:status and Studio show about a release's tracker release
+    (wire#423 step 2.10): the marker, the saved filter and whether they agree,
+    and the tickets another release's map also holds."""
+    rel = Path(release_dir)
+    status = load_status(rel)
+    maps = load_maps(rel.parent) if maps is None else maps
+    own = maps.get(rel.name) or {}
+    state = filter_state(status, own)
+    return {
+        "release": rel.name,
+        "marker": release_marker(status),
+        "filter": tracker_filter(own),
+        "filter_state": state["state"],
+        "shared": overlap(rel.name, maps),
+    }
+
+
+# Rows written under the wrong release (wire#423 step 2.7). The log is
+# append-only, so the rows are copied to the release the ticket belongs to,
+# and the release they were written in gets one row that says where they went.
+COPIED = re.compile(r"^copied from (\S+), ran (\S+ \S+): ?(.*)$")
+COPY_NOTE = re.compile(r"^ticket (\S+): \d+ rows? copied to (\S+)")
+
+
+def _names(ticket):
+    return re.compile(rf"(?<![\w-]){re.escape(str(ticket))}(?!\w)(?!-\d)")
+
+
+def _ticket_log_rows(log_text, ticket):
+    """Rows of a release log that name the ticket, leaving out the rows a
+    copy wrote (the note, and rows copied in from another release)."""
+    pat = _names(ticket)
+    out = []
+    for r in _rows(log_text):
+        detail = r[3] if len(r) > 3 else ""
+        if COPY_NOTE.match(detail) or COPIED.match(detail):
+            continue
+        if any(pat.search(c) for c in r[1:4]):
+            out.append(r)
+    return out
+
+
+def copy_rows(from_log, to_log, ticket, from_release, now):
+    """Rows to append to the release the ticket belongs to, and the one note
+    row to append to the release they were written in.
+
+    Each copied row keeps its command, result, by, session and metric cells.
+    Its Timestamp is the time of the copy (never earlier than the target
+    log's last row) and its Detail starts `copied from <release>, ran
+    <original time>:`, as merge-log does. A row already copied (same release,
+    original time, command, result and Detail) is skipped, so a second run
+    adds nothing. The note row says how many rows were copied and to where;
+    no note is written when nothing is copied."""
+    existing = _rows(to_log)
+    last = existing[-1][0] if existing else None
+    stamp = log_time.not_before(last, now) if last else now
+    seen = set()
+    for r in existing:
+        m = COPIED.match(r[3] if len(r) > 3 else "")
+        if m and m.group(1) == from_release:
+            seen.add((m.group(2), r[1], r[2], _detail_key(m.group(3))))
+    copied, present = [], 0
+    for _, r in sorted(enumerate(_ticket_log_rows(from_log, ticket)), key=lambda p: (p[1][0], p[0])):
+        original = r[3] if len(r) > 3 else ""
+        if (r[0], r[1], r[2], _detail_key(original)) in seen:
+            present += 1
+            continue
+        detail = f"copied from {from_release}, ran {r[0]}: {original}".replace("|", "/")
+        cells_ = [stamp, r[1], r[2], detail] + r[4:]
+        while len(cells_) < 9:
+            cells_.append("n/a" if len(cells_) >= 6 else "unknown")
+        copied.append("| " + " | ".join(cells_) + " |")
+    return {"rows": copied, "already_copied": present}
+
+
+def copy_note(from_log, ticket, to_release, count, now, by, session):
+    """The row the release the rows were written in gets: they stay, and this
+    says where they went."""
+    rows = _rows(from_log)
+    stamp = log_time.not_before(rows[-1][0], now) if rows else now
+    plural = "row" if count == 1 else "rows"
+    detail = f"ticket {ticket}: {count} {plural} copied to {to_release}, where the ticket belongs (wire#423)"
+    return f"| {stamp} | /wire:status-sync | complete | {detail} | {by} | {session} | n/a | n/a | n/a |"
+
+
+def misplaced(release_dir, maps=None):
+    """Tickets whose rows sit in this release's log while another release's
+    ticket map holds them and this one does not, with the rows not yet copied
+    there. For /wire:status-sync and /wire:work before a switch."""
+    rel = Path(release_dir)
+    maps = load_maps(rel.parent) if maps is None else maps
+    held = holders(maps)
+    log = rel / "execution_log.md"
+    text = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""
+    out = []
+    for key in sorted(held, key=_key_order):
+        owners = held[key]
+        if rel.name in owners or len(owners) != 1:
+            continue
+        rows = _ticket_log_rows(text, key)
+        if not rows:
+            continue
+        target = rel.parent / owners[0] / "execution_log.md"
+        to_text = target.read_text(encoding="utf-8", errors="replace") if target.is_file() else ""
+        pending = copy_rows(text, to_text, key, rel.name, "1970-01-01 00:00Z")["rows"]
+        if pending:
+            out.append({"ticket": key, "belongs_to": owners[0], "rows": len(rows), "not_yet_copied": len(pending)})
+    return out
+
+
+# ---------------------------------------------------------------------------
+# ticket-ref: the ticket a branch belongs to, for PR titles, PR bodies and
+# commit messages (wire#479 K1 and K2)
+# ---------------------------------------------------------------------------
+KEY_IN_BRANCH = re.compile(r"(?:^|/)([A-Z][A-Z0-9]+-\d+)(?=$|[-_/.])")
+TICKET_ROW = re.compile(r"^\|\s*Ticket\s*\|(.*)\|\s*$", re.M)
+PR_ROW = re.compile(r"^\|\s*PR\s*\|(.*)\|\s*$", re.M)
+URL = re.compile(r"https?://[^\s,|)>]+")
+
+
+def _record_branch(rec, text):
+    if rec.get("branch"):
+        return str(rec["branch"])
+    m = BRANCH_ROW.search(text or "")
+    return m.group(1) if m else None
+
+
+def ticket_ref(release_dir, branch):
+    """The ticket the branch belongs to, and its link. The key comes from the
+    ticket record whose branch is this branch, else from the branch name
+    (`ABC-117-...`, `ticket/ABC-117-...`). The link comes from the record's
+    Ticket row, else the ticket map's `url`, else `jira.ticket_url` or
+    `linear.issue_url` in status.md. `missing` says what to fill in when a
+    ticket branch has no link; a pull request in a release built from
+    tickets is refused while it is set. `other_prs`: the pull requests the
+    record already lists (the ticket's other PR, to link both ways)."""
+    rel = Path(release_dir)
+    status = load_status(rel)
+    tickets_release = status.get("delivery") == "tickets"
+    key, source, rec_text = None, None, ""
+    itdir = rel / "iterations"
+    if branch and itdir.is_dir():
+        for path in sorted(itdir.glob("*.md")):
+            if path.name.endswith(".execution_log.md"):
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            if _record_branch(_front_matter(text), text) == branch:
+                key, source, rec_text = path.stem, "ticket record", text
+                break
+    if key is None and branch:
+        m = KEY_IN_BRANCH.search(branch)
+        if m:
+            key, source = m.group(1), "branch name"
+            path = itdir / f"{key}.md"
+            if path.is_file():
+                rec_text = path.read_text(encoding="utf-8", errors="replace")
+    url, url_source = None, None
+    if rec_text:
+        m = TICKET_ROW.search(rec_text)
+        if m and URL.search(m.group(1)):
+            url, url_source = URL.search(m.group(1)).group(0), f"iterations/{key}.md"
+    if url is None and key:
+        entry = next((t for t in load_map(rel).get("tickets") or [] if str(t.get("key")) == key), None)
+        if entry and entry.get("url"):
+            url, url_source = str(entry["url"]), "tickets.yaml"
+    if url is None:
+        for block, field in (("jira", "ticket_url"), ("linear", "issue_url")):
+            value = (status.get(block) or {}).get(field)
+            if value:
+                url, url_source = str(value), f"status.md {block}.{field}"
+                break
+    other_prs = []
+    if rec_text:
+        for m in PR_ROW.finditer(rec_text):
+            other_prs += URL.findall(m.group(1))
+    missing = None
+    if key and url is None:
+        missing = (f"No link for {key}: add its URL to the Ticket row of iterations/{key}.md "
+                   f"or to its entry in tickets.yaml (url:).")
+    return {
+        "branch": branch, "ticket": key, "source": source, "url": url, "url_source": url_source,
+        "other_prs": other_prs, "tickets_release": tickets_release,
+        "refuse": bool(tickets_release and key and url is None), "missing": missing,
+    }
+
+
+def with_key(text, key):
+    """A PR title or commit subject that starts with the ticket key. Text
+    that already starts with the key (`ABC-117: `, `ABC-117 `, `[ABC-117]`)
+    is left as it is."""
+    text = (text or "").strip()
+    if not key or re.match(rf"^\[?{re.escape(key)}\]?(?![\w-])", text):
+        return text
+    return f"{key}: {text}"
+
+
 # ---------------------------------------------------------------------------
 # phase and artifact-summary: current_phase and the Artifact Status Summary
 # table, from front matter (wire#453)
@@ -1853,6 +2105,21 @@ def main(argv=None):
     s.add_argument("release"); s.add_argument("ticket")
     s = sub.add_parser("overlap", help="tickets another release already holds (wire#423)")
     s.add_argument("release"); s.add_argument("--keys", help="JSON file: ticket keys an import is about to map")
+    s = sub.add_parser("marker", help="the release's tracker release, filter and shared tickets (wire#423)")
+    s.add_argument("release")
+    s = sub.add_parser("backfill", help="tickets in the map to add to the release's new tracker release (wire#423)")
+    s.add_argument("release"); s.add_argument("tracker", help="JSON file: [{key, fix_versions}] read from the tracker")
+    s.add_argument("--marker", help="the tracker release to add (default: jira.release in status.md)")
+    s = sub.add_parser("misplaced", help="tickets whose log rows are in this release but belong to another (wire#423)")
+    s.add_argument("release")
+    s = sub.add_parser("copy-rows", help="copy a ticket's log rows to the release it belongs to (wire#423)")
+    s.add_argument("release", help="the release the rows were written in"); s.add_argument("ticket")
+    s.add_argument("--to", required=True, help="the release the ticket belongs to")
+    s.add_argument("--by", required=True); s.add_argument("--session", required=True)
+    s.add_argument("--now"); s.add_argument("--write", action="store_true")
+    s = sub.add_parser("ticket-ref", help="the ticket a branch belongs to and its link (wire#479)")
+    s.add_argument("release"); s.add_argument("--branch", help="default: the current git branch")
+    s.add_argument("--title", help="a PR title or commit subject to start with the ticket key")
     s = sub.add_parser("phase", help="the release's current phase id, or complete (wire#453)")
     s.add_argument("release")
     s = sub.add_parser("artifact-summary", help="the Artifact Status Summary table from front matter (wire#453)")
@@ -1910,6 +2177,46 @@ def main(argv=None):
     if a.cmd == "progress":
         print(json.dumps(ticket_progress(rel, a.ticket, bases=a.base), indent=2, ensure_ascii=False))
         return 0
+    if a.cmd == "marker":
+        print(json.dumps(marker_summary(rel), indent=2, ensure_ascii=False))
+        return 0
+    if a.cmd == "backfill":
+        marker = a.marker or release_marker(status)
+        if not marker:
+            raise SystemExit("No tracker release: pass --marker or set jira.release in status.md.")
+        maps = load_maps(rel.parent)
+        markers = {name: release_marker(load_status(rel.parent / name)) for name in maps if name != rel.name}
+        print(json.dumps(backfill(load_map(rel), json.loads(Path(a.tracker).read_text()), marker, markers),
+                         indent=2, ensure_ascii=False))
+        return 0
+    if a.cmd == "misplaced":
+        print(json.dumps({"misplaced": misplaced(rel)}, indent=2, ensure_ascii=False))
+        return 0
+    if a.cmd == "copy-rows":
+        to = rel.parent / a.to
+        if not (to / "status.md").is_file():
+            raise SystemExit(f"No release at {to}.")
+        src, dst = rel / "execution_log.md", to / "execution_log.md"
+        src_text = src.read_text(encoding="utf-8") if src.is_file() else ""
+        dst_text = dst.read_text(encoding="utf-8") if dst.is_file() else ""
+        now = a.now or _now()
+        got = copy_rows(src_text, dst_text, a.ticket, rel.name, now)
+        note = copy_note(src_text, a.ticket, a.to, len(got["rows"]), now, a.by, a.session) if got["rows"] else None
+        if a.write and got["rows"]:
+            header = ("# Execution Log\n\n| Timestamp | Command | Result | Detail | By | Session | Duration | Tokens | Cost (USD) |\n"
+                      "|-----------|---------|--------|--------|----|---------|----------|--------|------------|\n")
+            dst.write_text((dst_text or header).rstrip("\n") + "\n" + "\n".join(got["rows"]) + "\n", encoding="utf-8")
+            src.write_text(src_text.rstrip("\n") + "\n" + note + "\n", encoding="utf-8")
+        print(json.dumps({"rows": got["rows"], "already_copied": got["already_copied"], "note": note,
+                          "written": bool(a.write and got["rows"])}, indent=2, ensure_ascii=False))
+        return 0
+    if a.cmd == "ticket-ref":
+        branch = a.branch or (_git(rel, "rev-parse", "--abbrev-ref", "HEAD") or "").strip() or None
+        ref = ticket_ref(rel, branch)
+        if a.title is not None:
+            ref["title"] = with_key(a.title, ref["ticket"])
+        print(json.dumps(ref, indent=2, ensure_ascii=False))
+        return 5 if ref["refuse"] else 0
     if a.cmd in ("filter", "holder", "overlap"):
         maps = load_maps(rel.parent)
         own = maps.get(rel.name) or {}

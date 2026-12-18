@@ -137,8 +137,21 @@ def read_tickets(framework, release, release_dir, status, now, parse_table, iter
     for art, r in rollup.items():
         r["in_progress"] = sum(1 for sl in cells if (cells[sl].get(art) or {}).get("state") in ("in_progress", "blocked"))
 
+    # The release's own tracker release, and tickets another release's map
+    # also holds (wire#423, 4.6.24 and later).
+    marker = None
+    if hasattr(td, "marker_summary"):
+        try:
+            marker = td.marker_summary(release_dir)
+        except Exception as e:  # a broken map elsewhere must not hide this release
+            marker = {"error": str(e)}
+        shared = {x["ticket"]: x["also_in"] for x in (marker or {}).get("shared") or []}
+        for t in tickets:
+            t["also_in"] = shared.get(t["key"], [])
+
     live = [t for t in tickets if t["record_state"] not in ENDED_STATES]
     return {
+        "marker": marker,
         "tracker": tmap.get("tracker"), "tracker_project": tmap.get("tracker_project"),
         "design_source": tmap.get("design_source"), "imported": str(tmap.get("imported", "")),
         "steps": steps, "slices": slices, "release": rollup,

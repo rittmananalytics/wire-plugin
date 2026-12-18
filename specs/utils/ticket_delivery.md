@@ -130,9 +130,37 @@ release records which tickets are its own.
 - **`ticket_delivery.py overlap <release> [--keys <file>]`** lists tickets
   another release already holds, for the import to ask about before it maps
   a ticket twice.
+- **`ticket_delivery.py marker <release>`** gives what `/wire:status` and
+  Studio's Tickets view show: the marker, the saved filter and whether they
+  agree, and each ticket another release's map also holds.
+- **`ticket_delivery.py backfill <release> <tracker.json>`** is for a release
+  imported before it had a Jira release. From each mapped ticket's Fix
+  versions as the tracker holds them now, it lists the tickets to add to the
+  marker (with the full Fix versions list to write, because an edit replaces
+  the list), the tickets another Wire release's Jira release already holds,
+  and the tickets that already have it. `/wire:tickets-import` asks once for
+  the whole list.
+- **`ticket_delivery.py misplaced <release>`** lists tickets whose rows are in
+  this release's `execution_log.md` while another release's ticket map holds
+  them and this one does not, with the rows not yet copied.
+- **`ticket_delivery.py copy-rows <release> <ticket> --to <release> --by
+  "<name>" --session "<session>" [--write]`** copies those rows to the release
+  the ticket belongs to. The log is append-only, so the rows are not moved:
+  each copy takes the time of the copy in Timestamp and starts its Detail
+  `copied from <release>, ran <original time>:`, and the release they were
+  written in gets one row, `ticket <key>: <n> rows copied to <release>, where
+  the ticket belongs (wire#423)`. A second run copies nothing. Run it on the
+  release branch, after the consultant confirms; never edit the rows by hand.
 
-Wire writes to the tracker (Fix versions on a ticket) only after the
-consultant confirms. The filter for Linear (a project or milestone) is not
+Wire writes to the tracker (a Jira release, Fix versions on a ticket) only
+after the consultant confirms. A list of tickets is confirmed once, not
+ticket by ticket. Creating a Jira release is `executeDestructive` with `name:
+manageJiraProjectVersion` (`action: create`, `projectIdOrKey`, `name`); check
+first with `executeRead`, `name: getJiraProjectVersions` (`projectIdOrKey`,
+`query: <name>`), and use the version that exists rather than creating a
+second. Fix versions is set with `editJiraIssue`, `fields: [{"name": "Fix
+versions", "value": [{"name": "<version>"}, ...]}]`; the list replaces the
+ticket's own, so it always holds the ticket's existing versions too. The filter for Linear (a project or milestone) is not
 built yet; a Linear release that shares its project uses a label.
 
 ## Ticket kinds

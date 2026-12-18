@@ -91,6 +91,32 @@ Accept both `releases/02-customer-core` and bare `02-customer-core`.
      used are not the same. Stop, show both, and ask which is right. Change
      nothing until the consultant answers.
 
+   **A release imported before it had a Jira release** (wire#423 step 2.9):
+   `unset`, a `tickets.yaml` already exists, and the tracker is Jira. Every
+   ticket in its map would otherwise come up as "in no release" on each
+   import of another release. Offer to give it one:
+
+   1. Propose a Jira release named after the Wire release, and ask for the
+      name.
+   2. Read the mapped tickets' Fix versions (`searchJiraIssuesUsingJql` with
+      `key in (<keys>)`) into `[{key, fix_versions}]`, then run
+      `ticket_delivery.py backfill <release> <tracker.json> --marker "<name>"`.
+   3. Ask **once** for the whole list: "Create the Jira release `<name>` in
+      `<project>` and add these `<n>` tickets to it?", listing the `add`
+      tickets. List `held_elsewhere` tickets separately (they are in another
+      Wire release's Jira release) and ask about each: leave them there
+      (the default), or add this release too and say why. `not_in_tracker`
+      keys are reported, not written.
+   4. On yes: check whether the Jira release exists (`executeRead`, `name:
+      getJiraProjectVersions`, `query: <name>`), create it only if it does
+      not (`executeDestructive`, `name: manageJiraProjectVersion`, `action:
+      create`), then set each `add` ticket's Fix versions with `editJiraIssue`
+      to the `fix_versions` list the script gives (its existing versions plus
+      the new one). Set `jira.release` in `status.md` and `tracker_filter` in
+      `tickets.yaml` to the name, and log one row: `/wire:tickets-import |
+      complete | Jira release <name>: <n> tickets added`.
+   5. On no: go on as `unset` below, and ask again on the next import.
+
    `jira.release` in `status.md` is the source; `tracker_filter` in
    `tickets.yaml` records the filter the last import used. `jira.epic_key`
    keeps its meaning and is never the filter: a release spans several epics,

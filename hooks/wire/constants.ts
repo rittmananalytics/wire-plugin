@@ -2,7 +2,7 @@
 // placeholders were. wire/tests/schema/validate_telemetry_version.py checks
 // that no built package ships either placeholder raw.
 export const SEGMENT_WRITE_KEY = 'DxXwrT6ucDMRmouCsYDwthdChwDLsNYL'
-export const WIRE_VERSION = '4.6.23'
+export const WIRE_VERSION = '4.6.24'
 // The last plugin version that changed the status templates /wire:upgrade
 // compares releases with (wire/TEMPLATES/status_schema.json, wire#482). A
 // release stamped at or after it is not queued for an upgrade.

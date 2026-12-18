@@ -227,8 +227,22 @@ Same artifact lifecycle table, plus a Highlights section with additional context
    tracker is missing, with the reason from the design and an offer to add
    it).
 
+4. The release's Jira release (wire#423), from
+   `ticket_delivery.py marker <release>`: one line, `Jira release: <marker>`
+   with the filter state (`filter saved`, `not yet used by an import`,
+   `differs from the saved filter: <filter>`), or `No Jira release` when
+   `marker` is null and the tracker is Jira. When `shared` is not empty, a
+   **Held by two releases** list: each ticket and the other release that
+   holds it, and the fix (`/wire:tickets-import <release> --refresh`, which
+   asks which release each belongs to). When `filter_state` is `differs`,
+   say the next import stops to ask.
+5. When `ticket_delivery.py misplaced <release>` lists a ticket, one line per
+   ticket: `<n> log rows for <ticket> are in this release; it belongs to
+   <release>`, and the fix (`/wire:status-sync <release>`, Step 4k).
+
 In overview mode, add one line per such release: tickets closed of total, and
-the number that can start now.
+the number that can start now. Add `, <k> held by two releases` when
+`marker` lists any shared tickets.
 
 ### Step 4: Determine Next Action
 

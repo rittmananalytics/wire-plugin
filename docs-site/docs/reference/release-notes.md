@@ -9,6 +9,18 @@ Recent release history for the Wire Framework. For full changelog detail from v3
 
 ---
 
+## v4.6.24: Jira release marker finished, ticket links in pull requests, and a DAG of the change
+
+**Released**: December 2026
+
+**Each release's Jira release, finished** (wire#423 steps 2.7 to 2.10). `/wire:utils-jira-create` puts every issue it raises in the release's Jira release, and creates the Jira release first if you agree. A release imported before it had a Jira release is offered one by the next `/wire:tickets-import`, with the tickets already in its map added after one question for the whole list; each ticket keeps its existing Fix versions. Log rows written under the wrong release are copied to the release the ticket belongs to by `/wire:status-sync` (new Step 4k), or offered by `/wire:work` when you switch release: the copy time goes in Timestamp and the original time in Detail, the original rows stay, and one row says where they went. `/wire:status` and the Tickets view in Wire Studio show each release's Jira release and any ticket two releases both hold. New `ticket_delivery.py` sub-commands: `marker`, `backfill`, `misplaced`, `copy-rows`. See [Issue tracking](../advanced/issue-tracking.md).
+
+**Ticket links in pull requests and commits** (wire#479 K1, K2). On a ticket's branch, `/wire:utils-pr-create` starts the title with the ticket key (`ABC-117: ...`) and links the ticket in the tracker section, or in a `Ticket:` line when the client's template has none; the placeholder is never left in. The key and link come from the ticket record, then the branch name, then `tickets.yaml` and `status.md` (`ticket_delivery.py ticket-ref`). A ticket's code and record pull requests link each other. In a release built from tickets, a ticket's pull request is not opened without its link. `/wire:utils-commit` starts commit messages with the key.
+
+**A DAG of the change in pull requests** (wire#479 E). When a branch changes dbt models, `/wire:utils-pr-create` runs `dbt parse` and adds a Mermaid diagram of the models added or changed, with their direct parents and children, coloured by layer, under the template's DAG heading or `## Changes to DAG`. It is drawn by a new script, `scripts/pr_dag.py`, from the dbt manifest, never by hand. Above 50 nodes only the changed models are drawn.
+
+---
+
 ## v4.6.23: Grok Bot record keeping, and a warning before reviewing changed work
 
 **Released**: December 2026

@@ -166,6 +166,7 @@ When invoked standalone (not from `/wire:new`), prompt the user for the Jira pro
    - `client_name`
    - `project_type`
    - `artifacts` section (to determine in-scope artifacts)
+   - `jira.release`, if set (the release's Jira release, Step 1.7)
 3. Accept `jira_project_key` from the calling context (provided by user during `/wire:new`), or if running standalone, ask the user directly:
    ```
    What is the Jira project key? (e.g., DP, ACME, PROJ)
@@ -225,6 +226,35 @@ Options:
 
 Wait for user input before proceeding.
 
+### Step 1.7: The release's Jira release (wire#423)
+
+When `jira.release` is set in `status.md`, every issue this utility raises
+for the release goes into that Jira release, so `/wire:tickets-import` and
+`/wire:work` find it under its own release when one Jira project holds
+several Wire releases.
+
+1. Check the Jira release exists: `executeRead` with `name:
+   getJiraProjectVersions`, `inputs: {projectIdOrKey: "<jira_project_key>",
+   query: "<jira.release>"}`. Use an exact name match.
+2. If it does not exist, ask once: "Create the Jira release `<name>` in
+   `<project>`?" On yes, `executeDestructive` with `name:
+   manageJiraProjectVersion`, `inputs: {action: create, projectIdOrKey,
+   name}`. On no, raise the issues without it and say so in Step 6.
+3. Every `createJiraIssue` below then carries the Fix versions field:
+
+   ```
+   fields: [{"name": "Fix versions", "value": [{"name": "<jira.release>"}]}]
+   ```
+
+   If Jira rejects the field (it is not on the project's create screen),
+   create the issue without it, then set it with `editJiraIssue` and the
+   same `fields` entry. If that is refused too, report the issue keys
+   without a Fix version in Step 6; do not stop.
+
+When `jira.release` is not set, leave Fix versions alone. `jira.epic_key` is
+never the release marker (`specs/utils/ticket_delivery.md`, "One tracker
+release per Wire release").
+
 ---
 
 ## Workflow Path A: Create New Issues (Existing)
@@ -238,6 +268,7 @@ createJiraIssue:
   projectKey: "[jira_project_key]"
   issueType: "Epic"
   summary: "[client_name] - [project_name] Data Platform"
+  fields: [{"name": "Fix versions", "value": [{"name": "[jira.release]"}]}]   # only when jira.release is set (Step 1.7)
   description: |
     Data Platform project for [client_name].
 
@@ -286,6 +317,7 @@ createJiraIssue:
   summary: "[Artifact Display Name]: [project_name]"
   description: "[Description from table above]"
   parentKey: "[epic_key]"
+  fields: [{"name": "Fix versions", "value": [{"name": "[jira.release]"}]}]   # only when jira.release is set (Step 1.7)
 ```
 
 Record each returned Task key.
@@ -349,6 +381,7 @@ createJiraIssue:
   summary: "[Step]: [Artifact Display Name]"
   description: "[Step] the [artifact] for [project_name]"
   parentKey: "[task_key]"
+  fields: [{"name": "Fix versions", "value": [{"name": "[jira.release]"}]}]   # only when jira.release is set (Step 1.7)
 ```
 
 Example Sub-tasks for Requirements:
@@ -534,6 +567,15 @@ For any manually specified issue key, fetch it with `getJiraIssue` to verify it 
 - Skip Jira integration entirely
 - Continue to Step 10 of `/wire:new` (or exit if standalone)
 
+**Linked issues and the Jira release** (when `jira.release` is set, Step 1.7):
+read each linked issue's Fix versions and list, once for the whole set, the
+issues that are not yet in the release. Ask: "Add these `<n>` issues to the
+Jira release `<name>`?" On yes, set each with `editJiraIssue`, `fields:
+[{"name": "Fix versions", "value": [<its existing versions>, {"name":
+"<name>"}]}]`: the list replaces the issue's own, so keep its existing
+versions. An issue already in another Wire release's Jira release is listed
+separately and left alone unless the consultant says otherwise.
+
 ### Step 2E: Add Linking Comments
 
 For each **linked** issue (not newly created ones — those are handled by the creation path), add a comment to provide an audit trail in Jira:
@@ -692,6 +734,7 @@ Update the project's `status.md` YAML frontmatter with all created issue keys:
 jira:
   project_key: "PROJ"
   epic_key: "PROJ-123"
+  release: "Customer Core 1.0"   # unchanged by this utility; the Jira release every issue above went into (Step 1.7)
   artifacts:
     requirements:
       task_key: "PROJ-124"
@@ -729,6 +772,7 @@ This ensures the Jira board immediately reflects the project's actual state rath
 **Tasks**: [count] artifact tasks
 **Sub-tasks**: [count] lifecycle step sub-tasks
 **Sprint**: [sprint_name] ([active/started])
+**Jira release**: [jira.release], set as Fix version on [count] issues (omit the line when `jira.release` is not set; list any issue Jira refused it on)
 
 ### Issue Hierarchy
 

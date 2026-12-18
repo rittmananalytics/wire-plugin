@@ -132,6 +132,17 @@ The import also lists any ticket another release already holds and asks before i
 
 `/wire:work` checks which release holds a ticket before it writes anything. If another release holds it, Wire names that release and offers to switch. Given a ticket and no release, it uses the release that holds the ticket and says which. Linear has no such filter yet: a Linear release that shares its project uses a label.
 
+**More on the Jira release (4.6.24).**
+
+- *Releases imported before 4.6.6.* A release with a ticket map but no Jira release would see every one of its tickets come up as "in no release" when another release imports. The next `/wire:tickets-import` offers to create its Jira release and add the tickets already in its map, as one question for the whole list. Each ticket keeps the Fix versions it already has. A ticket already in another Wire release's Jira release is listed on its own and left there unless you say otherwise.
+- *Tickets Wire raises.* When `jira.release` is set, `/wire:utils-jira-create` puts every issue it raises in that Jira release, and creates the Jira release first if you agree. In link mode it offers to add the linked issues to it, once for the list.
+- *Rows logged under the wrong release.* If a ticket was worked under one release before it was mapped to another, its execution-log rows sit in the wrong log. `/wire:status-sync` finds them, and `/wire:work` offers the fix when you switch release. The rows are copied to the release the ticket belongs to, each with the copy time in Timestamp and the original time in Detail. The original rows stay, because the log is append-only, and one row is added beside them saying where they went.
+- *Seeing it.* `/wire:status` and the Tickets view in Wire Studio show each release's Jira release and any ticket two releases both hold.
+
+The commands behind these are `ticket_delivery.py marker`, `backfill`, `misplaced` and `copy-rows`. Wire writes to Jira (a new Jira release, Fix versions on a ticket) only after you confirm.
+
+**Ticket links in pull requests and commits (4.6.24).** On a ticket's branch, `/wire:utils-pr-create` starts the pull request title with the ticket key (`ABC-117: ...`) and links the ticket in the body. It finds the key and link in the ticket record first, then the branch name, then `tickets.yaml` and `status.md`. When a ticket has two pull requests, one for the code and one for the record, each links the other. In a release built from tickets, it will not open a ticket's pull request without the ticket's link, and says where to add it. `/wire:utils-commit` starts commit messages with the key, so commits show on the ticket's development panel in Jira.
+
 **Setting up a release for ticket delivery, step by step.**
 
 1. Create the release as usual with `/wire:new`, and get its upstream design approved (for most release types, the conceptual model). The tickets should be cut from that design, one per deliverable, not from statement-of-work deliverables.

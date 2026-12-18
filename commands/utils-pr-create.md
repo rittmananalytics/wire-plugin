@@ -160,8 +160,27 @@ If `release-folder` is omitted, infer it from the most recently modified `.wire/
 2. Read `.wire/releases/[release-folder]/status.md` — extract:
    - `engagement_name`, `client_name`
    - Artifact statuses (all entries under `artifacts:`)
-   - Any `jira.ticket_url` or `linear.issue_url` frontmatter
-3. Read `.wire/releases/[release-folder]/execution_log.md` — extract the most recent session's rows (entries since the last commit on `main` or the branch creation, whichever is later)
+   - `delivery` (whether the release is built from tickets)
+3. Resolve the ticket this branch belongs to (wire#479 K1):
+
+   ```bash
+   python3 <wire>/scripts/ticket_delivery.py ticket-ref <release-folder>
+   ```
+
+   It gives the ticket key and URL, and where each came from: the ticket
+   record whose branch is this branch (`iterations/<ticket>.md`), else the
+   key in the branch name (`ABC-117-...`, `ticket/ABC-117-...`); the URL from
+   the record's Ticket row, else the ticket's `url` in `tickets.yaml`, else
+   `jira.ticket_url` or `linear.issue_url` in `status.md`. `other_prs` lists
+   the pull requests the record already names. Exit 5 (`refuse: true`): the
+   release is built from tickets, this is a ticket branch, and no link was
+   found. Stop, show the script's `missing` line, and ask for the URL; write
+   it to the record's Ticket row, then run the script again. Never open a
+   ticket's pull request without its link. When the pull request is in a
+   different repository from the release record (the code in the client's
+   repository, the record in a delivery repository), pass that repository's
+   branch: `--branch "$(git -C <code repo> branch --show-current)"`.
+4. Read `.wire/releases/[release-folder]/execution_log.md` — extract the most recent session's rows (entries since the last commit on `main` or the branch creation, whichever is later)
 
 ### Step 2: Inspect Git State
 
@@ -203,6 +222,33 @@ An agent never writes the ruling itself. In a release built from tickets the
 ticket and release pull requests into the release branch are not gated by
 this step; only the pull request into the default branch is.
 
+### Step 2c: The change's DAG (wire#479 E)
+
+When the branch adds, changes or deletes a dbt model, snapshot, seed or the
+YAML that documents one, the pull request carries a diagram of the change,
+built from the dbt manifest. Never draw it by hand.
+
+1. Find the dbt project: the folder holding `dbt_project.yml` above the
+   changed files.
+2. Refresh its manifest with `dbt parse` in that folder (no warehouse query;
+   it writes `target/manifest.json`). If `dbt` is not installed or the parse
+   fails, leave the DAG out, and say why in the Step 6 report. A manifest
+   from before the branch's changes would draw the wrong graph, so do not
+   fall back to it.
+3. Run:
+
+   ```bash
+   python3 <wire>/scripts/pr_dag.py --manifest <project>/target/manifest.json --base <base from Step 2b>
+   ```
+
+   It prints a Mermaid `flowchart LR` of every model the branch adds or
+   changes, with their direct parents (sources included) and direct
+   children, coloured by layer, changed models with a thick border and new
+   ones dashed and marked `(new)`, then one line on how to read it and any
+   model the branch deletes. Above 50 nodes it draws only the changed ones
+   and says how many it left out. Nothing printed means no dbt model
+   changed: leave the section out.
+
 ### Step 3: Check for Existing PR
 
 ```bash
@@ -227,7 +273,9 @@ Read `TEMPLATES/pr_template.md` and populate each section:
 
 **Status After Merge**: One row per artifact that has a status in `status.md`. Use the current status value.
 
-**Issue Tracker**: If `jira.ticket_url` or `linear.issue_url` is present in `status.md` frontmatter, list those links. Otherwise leave the placeholder.
+**Issue Tracker** (wire#479 K1): the ticket key and link from Step 1, as `[ABC-117](<url>)`, and on the next line each of the ticket's other pull requests (`other_prs`, for example the record pull request in the delivery repository and the code pull request in the client's), as `Related pull request: <url>`. When there is no ticket and no link, write `None`. Never leave the template's placeholder comment in the body. When the client's template has no tracker heading, put `Ticket: [ABC-117](<url>)` as the first line of the body instead.
+
+**Changes to DAG** (wire#479 E): the output of Step 2c, under the client template's DAG heading where it has one (for example "Changes to DAG"), otherwise under its own `## Changes to DAG` heading after Summary. Left out when Step 2c printed nothing.
 
 **Handover — Commands run**: List Wire commands from the execution log for this session, formatted as `/wire:command-name`.
 
@@ -263,7 +311,7 @@ Base: [base from Step 2b]
 (yes / edit title / cancel)
 ```
 
-Derive the title from: `[client_name] [release_folder] — [comma-separated list of changed artifacts]`, truncated to 72 characters.
+Derive the title from: `[client_name] [release_folder] — [comma-separated list of changed artifacts]`, truncated to 72 characters. When Step 1 found a ticket, the title starts with its key (`ABC-117: add sponsored credit to the deal fact`); `ticket-ref <release-folder> --title "<title>"` gives it, and keeps a title that already starts with the key as it is. On a ticket branch, prefer the ticket's title to the artifact list.
 
 On confirmation:
 
@@ -277,6 +325,16 @@ EOF
 On "edit title": prompt for a new title, then create.
 
 On "cancel": exit without creating.
+
+**Link the ticket's two pull requests both ways** (wire#479 K1). A ticket
+often has two pull requests: the code in the client's repository and the
+record in the delivery repository. When `other_prs` named one, this body
+already links it. After creating, offer to add this pull request's link to
+the other one's body, showing the line first: `Related pull request: <this
+url>` (`gh pr view <other> --json body`, then `gh pr edit <other> --body-file
+<file>` with the line added under its tracker section). Change nothing else in
+its body. Then record this pull request on the ticket record's PR row, next
+to the one already there.
 
 ### Step 6: Output
 

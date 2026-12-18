@@ -429,7 +429,7 @@ function viewTickets(arg) {
         c ? [h("span", { title: CELL[c.state][1], "aria-label": CELL[c.state][1] }, CELL[c.state][0]), " ", c.tickets.join(", ")] : ""); }))))));
   const roll = Object.entries(tk.release).map(([s, x]) => h("span", { class: x.state === "complete" ? "tag" : "tag warn", style: "margin-right:6px" }, `${s}: ${x.complete} of ${x.slices} slices`));
   return h("div", {},
-    releaseHeader("Tickets", h("span", { class: "muted" }, `${tk.counts.closed} of ${tk.counts.total} closed · ${tk.tracker || "tracker"} ${tk.tracker_project || ""}`)),
+    releaseHeader("Tickets", h("span", { class: "muted" }, `${tk.counts.closed} of ${tk.counts.total} closed · ${tk.tracker || "tracker"} ${tk.tracker_project || ""}${markerText(tk.marker)}`)),
     h("div", { class: "content" },
       h("section", { class: "card", "aria-labelledby": "sl-h" },
         h("h2", { id: "sl-h" }, "Slices", h("span", { class: "note" }, `design source: ${tk.design_source || "wire"} · imported ${tk.imported}`)),
@@ -442,6 +442,7 @@ function viewTickets(arg) {
             h("span", { class: "title" }, t.title),
             t.waits_on.length ? h("span", { class: "muted" }, `Waits for ${t.waits_on.join(", ")}`) : null,
             t.rows_awaiting_rollup ? h("span", { class: "muted" }, "Merged, not yet rolled up") : null,
+            (t.also_in || []).length ? h("span", { class: "tag warn" }, `Also in ${t.also_in.join(", ")}`) : null,
             progressSummary(t))))),
         cur ? h("section", { class: "card", "aria-labelledby": "tk-h" },
           h("span", { class: "muted" }, `${String(cur.kind || "").toUpperCase()} · ${cur.record_state}${cur.merged ? " · merged" : ""}`),
@@ -459,6 +460,7 @@ function viewTickets(arg) {
             cur.url ? [" · ", h("a", { href: cur.url, target: "_blank", rel: "noopener noreferrer" }, "Open in the tracker")] : null),
           !HOSTED && cur.next !== "plain" && cur.next !== "cancelled" ? [h("p", { class: "muted", style: "margin:16px 0 6px" }, "Directive"), directiveBox(ticketDirective(r, cur))] : null)
           : h("p", { class: "empty" }, "No tickets in the map.")),
+      sharedSection(r, tk),
       tk.link_check.length ? h("section", { class: "card", "aria-labelledby": "lc-h" },
         h("h2", { id: "lc-h" }, "Tracker link check", h("span", { class: "note" }, "Wire's order against the tracker's 'blocked by' links")),
         h("div", { class: "table-wrap" }, h("table", {},
@@ -468,6 +470,24 @@ function viewTickets(arg) {
         h("h2", { id: "rf-h" }, "Tracker changed?"),
         h("p", { class: "muted", style: "margin:0 0 10px" }, "Wire lists new, changed and removed tickets and asks before changing the map."),
         directiveBox(`/wire:tickets-import ${r.name} --refresh`))));
+}
+// ---------- the release's tracker release (wire#423) ----------
+const FILTER_STATE = { ok: "filter saved", marker_only: "not yet used by an import", unset: "no filter", differs: "differs from the saved filter" };
+function markerText(m) {
+  if (!m || m.error) return "";
+  if (!m.marker) return m.filter ? ` · filter ${m.filter.kind}: ${m.filter.value}` : " · no Jira release";
+  return ` · Jira release ${m.marker} (${FILTER_STATE[m.filter_state] || m.filter_state})`;
+}
+function sharedSection(r, tk) {
+  const m = tk.marker;
+  if (!m || m.error || !(m.shared || []).length) return null;
+  return h("section", { class: "card", "aria-labelledby": "sh-h" },
+    h("h2", { id: "sh-h" }, "Held by two releases", h("span", { class: "note" }, "each ticket should belong to one release")),
+    h("div", { class: "table-wrap" }, h("table", {},
+      h("thead", {}, h("tr", {}, h("th", {}, "Ticket"), h("th", {}, "Also in"))),
+      h("tbody", {}, m.shared.map((x) => h("tr", {}, h("td", { class: "mono" }, x.ticket), h("td", { class: "mono" }, x.also_in.join(", "))))))),
+    HOSTED ? null : [h("p", { class: "muted", style: "margin:12px 0 6px" }, "Wire asks which release each ticket belongs to and changes nothing until you answer."),
+      directiveBox(`/wire:tickets-import ${r.name} --refresh`)]);
 }
 // ---------- progress inside a ticket (4.2.6) ----------
 const ACT = { recorded: "Recorded", found: "Found, not recorded", not_done: "Not done" };
